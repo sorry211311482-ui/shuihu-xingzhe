@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using Xingzhe.Combat;
@@ -10,6 +11,19 @@ namespace Xingzhe.Tests.EditMode
     {
         private const float FrameSeconds = 1f / 60f;
         private const float Tolerance = 0.0001f;
+
+        [System.Serializable]
+        private sealed class AttackList
+        {
+            public AttackRow[] attacks = null;
+        }
+
+        [System.Serializable]
+        private sealed class AttackRow
+        {
+            public string id = null;
+            public float drunkDelta = 0f;
+        }
 
         [TestCase(0f, DrunkTier.Sober)]
         [TestCase(24f, DrunkTier.Sober)]
@@ -75,6 +89,27 @@ namespace Xingzhe.Tests.EditMode
             Assert.That(drunk.CurrentTier, Is.EqualTo(DrunkTier.Sober));
         }
 
+        [TestCase("wusong_feint_counter")]
+        [TestCase("wusong_yuanyangjiao")]
+        public void WusongAttackTemplateSpendsTwentyDrunkAndClampsAtZero(string attackId)
+        {
+            string path = Path.Combine(Application.dataPath, "_Project/Data/Attacks/wusong-attacks.json");
+            // Wrap the template's top-level array for JsonUtility.
+            string json = "{\"attacks\":" + File.ReadAllText(path) + "}";
+            AttackList template = JsonUtility.FromJson<AttackList>(json);
+            AttackRow[] matches = System.Array.FindAll(template.attacks, row => row.id == attackId);
+            Assert.That(matches, Has.Length.EqualTo(1), attackId);
+            float delta = matches[0].drunkDelta;
+            Assert.That(delta, Is.EqualTo(-20f), attackId);
+
+            var drunk = new DrunkSystem();
+            drunk.AddDrunk(35f);
+            drunk.ConsumeDrunk(-delta);
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(15f));
+            drunk.ConsumeDrunk(-delta);
+            Assert.That(drunk.CurrentDrunk, Is.Zero);
+        }
+
         [TestCase(84f, 40f, 0f)]
         [TestCase(85f, 28f, 12f)]
         public void OnlyWastedDefersThirtyPercent(float amount, float immediate, float deferred)
@@ -84,6 +119,39 @@ namespace Xingzhe.Tests.EditMode
 
             Assert.That(drunk.ApplyIncomingDamage(40f), Is.EqualTo(immediate).Within(Tolerance));
             Assert.That(drunk.PendingBleed, Is.EqualTo(deferred).Within(Tolerance));
+        }
+
+        [Test]
+        public void AlternatingTickOverloadsSettleOnlyTheBleedDueInEachStep()
+        {
+            var drunk = new DrunkSystem();
+            drunk.AddDrunk(100f);
+            drunk.ApplyIncomingDamage(40f);
+
+            Assert.That(drunk.Tick(0f), Is.Zero);
+            Assert.That(drunk.Tick(0.5f), Is.EqualTo(1.5f).Within(Tolerance));
+            Assert.That(drunk.HiccupFramesRemaining, Is.EqualTo(18));
+            Assert.That(drunk.PendingBleed, Is.EqualTo(10.5f).Within(Tolerance));
+            Assert.That(drunk.Tick(0.5f, 10f), Is.EqualTo(8.5f).Within(Tolerance));
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(85f));
+            Assert.That(drunk.PendingBleed, Is.EqualTo(9f).Within(Tolerance));
+            Assert.That(drunk.Tick(4f), Is.EqualTo(9f).Within(Tolerance));
+            Assert.That(drunk.PendingBleed, Is.Zero);
+            Assert.That(drunk.Tick(1f), Is.Zero);
+            Assert.That(drunk.Tick(1f, 10f), Is.EqualTo(10f));
+        }
+
+        [Test]
+        public void InvalidTickArgumentsLeaveBothTimersUntouched()
+        {
+            var drunk = new DrunkSystem();
+            drunk.AddDrunk(100f);
+            drunk.ApplyIncomingDamage(40f);
+
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => drunk.Tick(-1f));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => drunk.Tick(1f, float.NaN));
+            Assert.That(drunk.HiccupFramesRemaining, Is.EqualTo(48));
+            Assert.That(drunk.PendingBleed, Is.EqualTo(12f).Within(Tolerance));
         }
 
         [Test]
@@ -184,6 +252,29 @@ namespace Xingzhe.Tests.EditMode
 
             drunk.AddDrunk(15f);
             Assert.That(triggers, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ActiveHiccupLocksSpendingUntilFrameFortyEightThenReturnsToEightyFive()
+        {
+            var drunk = new DrunkSystem();
+            drunk.AddDrunk(100f, canStartHiccup: false);
+            Assert.That(drunk.TryStartHiccup(), Is.True);
+            drunk.ConsumeDrunk(20f);
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(100f));
+
+            for (int frame = 0; frame < 47; frame++)
+                drunk.Tick(FrameSeconds, 100f);
+
+            drunk.ConsumeDrunk(20f);
+            Assert.That(drunk.HiccupFramesRemaining, Is.EqualTo(1));
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(100f));
+            drunk.Tick(FrameSeconds, 100f);
+            Assert.That(drunk.IsHiccupActive, Is.False);
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(85f));
+
+            drunk.ConsumeDrunk(20f);
+            Assert.That(drunk.CurrentDrunk, Is.EqualTo(65f));
         }
 
         [Test]

@@ -121,9 +121,13 @@ namespace Xingzhe.Player
                 TryStartHiccup();
         }
 
+        /// <summary>Spending can cancel a pending hiccup. An active hiccup locks drunk at 100 until recovery.</summary>
         public void ConsumeDrunk(float amount)
         {
             ValidateNonnegative(amount, nameof(amount));
+            if (IsHiccupActive)
+                return;
+
             SetDrunk(Math.Max(0f, CurrentDrunk - amount));
         }
 
@@ -150,13 +154,33 @@ namespace Xingzhe.Player
             return (float)(damage - deferredDamage);
         }
 
-        /// <summary>Advances combat time in seconds and returns HP after settling due bleed.</summary>
+        /// <summary>Advances the hiccup and bleed timers once. Call only one Tick overload per combat step.</summary>
+        /// <param name="dt">Elapsed combat time in seconds.</param>
+        /// <returns>
+        /// Bleed due this step, already removed from the queue. The HP owner must deduct
+        /// <c>Math.Min(due, Math.Max(0f, hp - 1f))</c> once and discard any excess.
+        /// </returns>
+        public float Tick(float dt)
+        {
+            return (float)Advance(dt);
+        }
+
+        /// <summary>Advances the same timers and applies bleed. Call only one Tick overload per combat step.</summary>
+        /// <param name="dt">Elapsed combat time in seconds.</param>
+        /// <param name="currentHp">HP after immediate damage.</param>
+        /// <returns>Updated HP with a 1 HP floor. HP already at or below 1 stays unchanged.</returns>
         public float Tick(float dt, float currentHp)
         {
-            ValidateNonnegative(dt, nameof(dt));
             ValidateNonnegative(currentHp, nameof(currentHp));
+            double dueDamage = Advance(dt);
+            return currentHp <= 1f ? currentHp : (float)Math.Max(1d, currentHp - dueDamage);
+        }
+
+        private double Advance(float dt)
+        {
+            ValidateNonnegative(dt, nameof(dt));
             if (dt == 0f)
-                return currentHp;
+                return 0d;
 
             if (IsHiccupActive)
             {
@@ -164,7 +188,7 @@ namespace Xingzhe.Player
                 if (_hiccupSecondsRemaining <= TimeRoundingTolerance)
                 {
                     _hiccupSecondsRemaining = 0d;
-                    SetDrunk(Math.Min(CurrentDrunk, HiccupRecoveryDrunk));
+                    SetDrunk(HiccupRecoveryDrunk);
                 }
             }
 
@@ -186,8 +210,7 @@ namespace Xingzhe.Player
                 }
             }
 
-            // The schedule advances even when there is no HP left for it to deduct.
-            return currentHp <= 1f ? currentHp : (float)Math.Max(1d, currentHp - dueDamage);
+            return dueDamage;
         }
 
         private void SetDrunk(float value)
