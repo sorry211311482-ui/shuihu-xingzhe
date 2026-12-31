@@ -11,6 +11,7 @@ namespace Xingzhe.Combat
         public readonly int hitstopFrames;
         public readonly float knockbackDistance;
         public readonly int attackerId;
+        public readonly bool forcesStagger;
 
         public DamageInfo(
             float damage,
@@ -19,7 +20,8 @@ namespace Xingzhe.Combat
             bool isParryable = true,
             int hitstopFrames = 0,
             float knockbackDistance = 0f,
-            int attackerId = 0)
+            int attackerId = 0,
+            bool forcesStagger = false)
         {
             ValidateAmount(damage, nameof(damage));
             ValidateAmount(postureDamage, nameof(postureDamage));
@@ -34,6 +36,7 @@ namespace Xingzhe.Combat
             this.hitstopFrames = hitstopFrames;
             this.knockbackDistance = knockbackDistance;
             this.attackerId = attackerId;
+            this.forcesStagger = forcesStagger;
         }
 
         private static void ValidateAmount(float value, string parameterName)

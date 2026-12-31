@@ -6,7 +6,7 @@ namespace Xingzhe.Player
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(HitboxController), typeof(Hurtbox))]
-    public sealed class PlayerCombatDriver : MonoBehaviour, IDamageable
+    public sealed class PlayerCombatDriver : MonoBehaviour, IMeleeAttacker
     {
         [SerializeField] private AttackDataSO[] _attackOverrides = Array.Empty<AttackDataSO>();
         private HitboxController _hitbox;
@@ -61,6 +61,7 @@ namespace Xingzhe.Player
 
         public void Press(PlayerCommand command) => Machine.Press(command);
         public void Release(PlayerCommand command) => Machine.Release(command);
+        public bool IsSwingActive(int swingId) => isActiveAndEnabled && Machine.IsSwingActive(swingId);
 
 #if ENABLE_LEGACY_INPUT_MANAGER
         [SerializeField] private bool _readKeyboardAndMouse = true;

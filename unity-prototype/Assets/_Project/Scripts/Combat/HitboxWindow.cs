@@ -3,6 +3,11 @@ using System.Collections.Generic;
 
 namespace Xingzhe.Combat
 {
+    public interface IMeleeAttacker : IDamageable
+    {
+        bool IsSwingActive(int swingId);
+    }
+
     public sealed class HitboxWindow
     {
         private readonly HashSet<int> _hitTargets = new HashSet<int>();
@@ -27,13 +32,28 @@ namespace Xingzhe.Combat
             IsActive = frame >= startupFrames && frame - startupFrames < activeFrames;
         }
 
+        /// <summary>A counter counts as contact but can close this swing before the next target.</summary>
         public bool TryHit(IDamageable target, DamageInfo hit, IDamageable attacker = null)
         {
             if (!IsActive || target == null || target.TargetId == hit.attackerId)
                 return false;
 
+            var source = attacker as IMeleeAttacker;
+            if (source != null && !source.IsSwingActive(_swingId.Value))
+            {
+                Close();
+                return false;
+            }
+
             // An evasion also consumes this swing's single attempt against the target.
-            return _hitTargets.Add(target.TargetId) && target.TryTakeDamage(hit, attacker);
+            if (!_hitTargets.Add(target.TargetId))
+                return false;
+
+            bool contact = target.TryTakeDamage(hit, attacker);
+            // Damage resolution is synchronous. A counter can interrupt the owner here.
+            if (source != null && !source.IsSwingActive(_swingId.Value))
+                Close();
+            return contact;
         }
 
         public void Close()

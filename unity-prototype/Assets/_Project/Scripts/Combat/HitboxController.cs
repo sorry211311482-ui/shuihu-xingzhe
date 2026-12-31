@@ -49,12 +49,12 @@ namespace Xingzhe.Combat
             {
                 Collider contact = _contacts[i];
                 _contacts[i] = null;
-                if (contact == null)
+                if (contact == null || !IsActive)
                     continue;
 
                 Hurtbox hurtbox = contact.GetComponentInParent<Hurtbox>();
                 if (hurtbox != null && hurtbox.TryGetTarget(out IDamageable target) &&
-                    _window.TryHit(target, _hit, _attacker))
+                    _window.TryHit(target, _hit, _attacker) && IsActive)
                     HitConfirmed?.Invoke(target);
             }
         }

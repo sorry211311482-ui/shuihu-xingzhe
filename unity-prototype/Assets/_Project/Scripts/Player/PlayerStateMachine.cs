@@ -4,7 +4,7 @@ using Xingzhe.Combat;
 namespace Xingzhe.Player
 {
     /// <summary>One local combatant. All frame indices are zero-based and exclude hitstop.</summary>
-    public sealed class PlayerStateMachine : IDamageable
+    public sealed class PlayerStateMachine : IMeleeAttacker
     {
         public const float FrameSeconds = 1f / 60f;
         private const int ParryFrames = 10;
@@ -28,6 +28,7 @@ namespace Xingzhe.Player
         private bool _resumeGuard;
         private bool _freshGuard;
         private bool _feintHeld;
+        private bool _holdReleased;
         private bool _dodgedHit;
         private bool _hasPoise;
         private bool _hitRewarded;
@@ -53,7 +54,7 @@ namespace Xingzhe.Player
 
         public bool UsesMeleeHitbox => State == PlayerStateType.Finisher ||
             (State == PlayerStateType.Attack && Attack.Move != PlayerMove.Throw);
-        public bool IsBaiting => State == PlayerStateType.FeintDrunk && _feintHeld &&
+        public bool IsBaiting => State == PlayerStateType.FeintDrunk &&
                                  _duration == 0 && StateFrame >= FeintStartup;
         public bool IsInvulnerable =>
             (State == PlayerStateType.Dodge && StateFrame >= 1 && StateFrame <= _invulnerableFrames) ||
@@ -93,13 +94,20 @@ namespace Xingzhe.Player
 
         public void Release(PlayerCommand command)
         {
+            // Preserve a release followed by a new press between two unfrozen steps.
             if (command == PlayerCommand.Guard)
             {
                 _guardHeld = false;
                 _resumeGuard = false;
+                if (State == PlayerStateType.GuardOrParry)
+                    _holdReleased = true;
             }
             if (command == PlayerCommand.FeintDrunk)
+            {
                 _feintHeld = false;
+                if (State == PlayerStateType.FeintDrunk)
+                    _holdReleased = true;
+            }
         }
 
         public void AddDrunk(float amount)
@@ -162,11 +170,11 @@ namespace Xingzhe.Player
             switch (State)
             {
                 case PlayerStateType.GuardOrParry:
-                    if (!_guardHeld)
+                    if (_holdReleased || !_guardHeld)
                         Enter(PlayerStateType.Locomotion);
                     break;
                 case PlayerStateType.FeintDrunk:
-                    if (!_feintHeld && _duration == 0)
+                    if ((_holdReleased || !_feintHeld) && _duration == 0)
                         _duration = StateFrame + FeintExit;
                     break;
                 case PlayerStateType.Drink:
@@ -202,6 +210,7 @@ namespace Xingzhe.Player
             _duration = duration;
             Attack = default;
             _answerUntil = 0;
+            _holdReleased = false;
         }
 
         private bool CanConsume(PlayerCommand command)
@@ -368,13 +377,17 @@ namespace Xingzhe.Player
         {
             return new DamageInfo(damage * _attackModifiers.DamageMultiplier,
                 posture * _attackModifiers.PostureDamageMultiplier, attack.IsUnblockable, attack.IsParryable,
-                hitstop, knockback, TargetId);
+                hitstop, knockback, TargetId, forcesStagger: attack.Move == PlayerMove.FeintCounter);
         }
+
+        public bool IsSwingActive(int swingId) =>
+            swingId == SwingId && UsesMeleeHitbox &&
+            StateFrame >= Attack.StartupFrames && StateFrame < Attack.RecoveryStart;
 
         /// <summary>The hitbox calls this only for a successful contact, never for a whiff.</summary>
         public void ConfirmHit()
         {
-            if (!UsesMeleeHitbox || StateFrame < Attack.StartupFrames || StateFrame >= Attack.RecoveryStart)
+            if (!IsSwingActive(SwingId))
                 return;
 
             Hitstop.Request(CurrentHit.hitstopFrames);
@@ -423,7 +436,7 @@ namespace Xingzhe.Player
             bool armored = (State == PlayerStateType.Attack || State == PlayerStateType.Finisher) && _hasPoise;
             if (Hp <= 0f)
                 Enter(PlayerStateType.Dead);
-            else if (!IsHiccupActive && (!armored || Posture.IsBroken))
+            else if (!IsHiccupActive && (hit.forcesStagger || !armored || Posture.IsBroken))
             {
                 _resumeGuard = guarding && _guardHeld && !Posture.IsBroken;
                 Enter(PlayerStateType.Staggered, StaggerFrames);
@@ -442,16 +455,18 @@ namespace Xingzhe.Player
                 Attack = counter;
                 Courage.Add(counter.CourageDelta);
                 ApplyDrunkDelta(counter.DrunkDelta);
-                reply = CurrentHit;
+                reply = BuildHit(counter, counter.Damage, counter.PostureDamage,
+                    Math.Max(incoming.hitstopFrames, counter.HitstopFrames), counter.KnockbackDistance);
             }
             else
             {
                 Enter(PlayerStateType.CounterSuccess, ParryFrames);
                 Courage.Add(35f);
-                reply = new DamageInfo(0f, 26f, isParryable: false, hitstopFrames: 6, attackerId: TargetId);
+                reply = new DamageInfo(0f, 26f, isParryable: false,
+                    hitstopFrames: Math.Max(incoming.hitstopFrames, 6), attackerId: TargetId);
             }
 
-            Hitstop.Request(Math.Max(incoming.hitstopFrames, reply.hitstopFrames));
+            Hitstop.Request(reply.hitstopFrames);
             if (attacker != null && attacker.TargetId == incoming.attackerId)
                 attacker.TryTakeDamage(reply);
             CounterHit?.Invoke(incoming.attackerId, reply);

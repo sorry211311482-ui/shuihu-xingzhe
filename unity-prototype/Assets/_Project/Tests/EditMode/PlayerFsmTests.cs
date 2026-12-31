@@ -528,6 +528,75 @@ namespace Xingzhe.Tests.EditMode
         }
 
         [Test]
+        public void PressingGuardAgainDuringHitstopStartsAFreshParryWindowOnThaw()
+        {
+            PressAndStep(PlayerCommand.Guard);
+            Step(10);
+            _player.Hitstop.Request(3);
+            _player.Release(PlayerCommand.Guard);
+            Step(1);
+            _player.Press(PlayerCommand.Guard);
+            Step(2);
+            Assert.That(_player.StateFrame, Is.EqualTo(10));
+            Step(1);
+            Assert.That(_player.StateFrame, Is.Zero);
+            _player.TryTakeDamage(new DamageInfo(20f));
+            Assert.That(_player.State, Is.EqualTo(PlayerStateType.CounterSuccess));
+        }
+
+        [Test]
+        public void ReleasingFeintDuringHitstopOnlyAffectsTheFirstUnfrozenFrame()
+        {
+            ArmFeint(PlayerCommand.Dodge);
+            _player.Hitstop.Request(3);
+            _player.Release(PlayerCommand.FeintDrunk);
+            Step(3);
+            Assert.That(_player.StateFrame, Is.EqualTo(6));
+            Assert.That(_player.IsBaiting, Is.True);
+            Step(1);
+            Assert.That(_player.IsBaiting, Is.False);
+            Step(8);
+            Assert.That(_player.State, Is.EqualTo(PlayerStateType.Locomotion));
+        }
+
+        [Test]
+        public void FinisherPressedDuringCounterHitstopRunsOnceOnFirstUnfrozenFrame()
+        {
+            _player.Courage.Add(145f);
+            ArmFeint(PlayerCommand.Heavy);
+            _player.TryTakeDamage(new DamageInfo(12f));
+            Step(2);
+            _player.Press(PlayerCommand.Finisher);
+            Step(6);
+            Assert.That(_player.StateFrame, Is.Zero);
+            Assert.That(_player.Courage.Current, Is.EqualTo(200f));
+            Step(1);
+            Assert.That(_player.Attack.Move, Is.EqualTo(PlayerMove.YuanyangKick));
+            Assert.That(_player.StateFrame, Is.Zero);
+            Assert.That(_player.Courage.Current, Is.Zero);
+        }
+
+        [TestCase(9, PlayerMove.Light2)]
+        [TestCase(10, PlayerMove.Light1)]
+        public void HitstopInsideComboDoesNotMoveTheFrameFourteenBoundary(int age, PlayerMove expected)
+        {
+            PressAndStep(PlayerCommand.Light);
+            int pressFrame = 14 - age;
+            Step(pressFrame - 1);
+            _player.Press(PlayerCommand.Light);
+            Step(7 - _player.StateFrame);
+            Assert.That(_player.StateFrame, Is.EqualTo(7));
+            _player.ConfirmHit();
+            Step(3);
+            Assert.That(_player.StateFrame, Is.EqualTo(7));
+            Step(6);
+            Assert.That(_player.StateFrame, Is.EqualTo(13));
+            Assert.That(_player.Attack.Move, Is.EqualTo(PlayerMove.Light1));
+            Step(1);
+            Assert.That(_player.Attack.Move, Is.EqualTo(expected));
+        }
+
+        [Test]
         public void LocalHitstopDoesNotAdvanceBleedOrFreezeAnotherActor()
         {
             var other = new PlayerStateMachine(2);
@@ -556,6 +625,69 @@ namespace Xingzhe.Tests.EditMode
                 Hits.Add(hit);
                 return true;
             }
+        }
+
+        [Test]
+        public void OrdinaryHitstopAllowsMoreTargetsInTheSameSwingButOnlyOneReward()
+        {
+            PressAndStep(PlayerCommand.Light);
+            Step(7);
+            var window = new HitboxWindow();
+            window.SetFrame(_player.SwingId, _player.StateFrame, 7, 4);
+            var first = new Target(2);
+            var second = new Target(3);
+            Assert.That(window.TryHit(first, _player.CurrentHit, _player), Is.True);
+            _player.ConfirmHit();
+            Assert.That(_player.Hitstop.IsFrozen, Is.True);
+            Assert.That(window.TryHit(first, _player.CurrentHit, _player), Is.False);
+            Assert.That(window.TryHit(second, _player.CurrentHit, _player), Is.True);
+            _player.ConfirmHit();
+            Assert.That(_player.Courage.Current, Is.EqualTo(8f));
+        }
+
+        [TestCase(false, 0f)]
+        [TestCase(true, 0f)]
+        [TestCase(true, 60f)]
+        public void InterruptedSwingCannotHitAnotherTargetInTheSameFrame(bool feint, float attackerDrunk)
+        {
+            if (feint)
+                ArmFeint(PlayerCommand.Heavy);
+            else
+                PressAndStep(PlayerCommand.Guard);
+
+            var attacker = new PlayerStateMachine(2);
+            attacker.AddDrunk(attackerDrunk);
+            attacker.Press(PlayerCommand.Light);
+            for (int i = 0; i <= 7; i++)
+                attacker.TickFrame();
+
+            var window = new HitboxWindow();
+            window.SetFrame(attacker.SwingId, attacker.StateFrame, 7, 4);
+            DamageInfo originalHit = attacker.CurrentHit;
+            Assert.That(window.TryHit(_player, originalHit, attacker), Is.True);
+            Assert.That(attacker.State, Is.EqualTo(PlayerStateType.Staggered));
+            Assert.That(window.IsActive, Is.False);
+            attacker.ConfirmHit();
+            Assert.That(attacker.Courage.Current, Is.Zero);
+            Assert.That(attacker.Hp, Is.EqualTo(feint ? 65f : 100f));
+            Assert.That(attacker.Posture.Current, Is.EqualTo(feint ? 38f : 26f));
+            var bystander = new Target(3);
+            Assert.That(window.TryHit(bystander, originalHit, attacker), Is.False);
+            Assert.That(bystander.Hits, Is.Empty);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void CounterFreezesBothParticipantsForTheLongerHitstop(bool feint)
+        {
+            if (feint)
+                ArmFeint(PlayerCommand.Dodge);
+            else
+                PressAndStep(PlayerCommand.Guard);
+            var attacker = new PlayerStateMachine(2);
+            _player.TryTakeDamage(new DamageInfo(18f, hitstopFrames: 11, attackerId: 2), attacker);
+            Assert.That(_player.Hitstop.RemainingFrames, Is.EqualTo(11));
+            Assert.That(attacker.Hitstop.RemainingFrames, Is.EqualTo(11));
         }
 
         [Test]
