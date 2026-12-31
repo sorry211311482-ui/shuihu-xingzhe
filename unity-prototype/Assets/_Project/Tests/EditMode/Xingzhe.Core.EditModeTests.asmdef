@@ -1,0 +1,8 @@
+{
+  "name": "Xingzhe.Core.EditModeTests",
+  "rootNamespace": "Xingzhe.Tests.EditMode",
+  "references": ["Xingzhe.Core"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}
