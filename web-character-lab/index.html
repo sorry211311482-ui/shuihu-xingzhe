@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《行者》· 角色模型与快活林 3D 灰盒检视台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23A63429'/%3E%3Ctext x='16' y='23' font-size='20' font-family='serif' font-weight='bold' text-anchor='middle' fill='%23F3ECE0'%3E行%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="lab-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="seal">行</span>
+        <h1>快活林 · 角色与 3D 灰盒检视台</h1>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="检视视图切换">
+        <button type="button" class="tab active" role="tab" aria-selected="true" data-tab="arena">3D 灰盒竞技场</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="wusong">武松三视图</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="jiang">蒋门神三视图</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-tab="props">交互道具表</button>
+      </nav>
+
+      <a class="link-hud" href="../web-hud-prototype/index.html">切回 HUD 原型</a>
+    </header>
+
+    <main class="workspace">
+      <!-- Tab 1: 3D 灰盒场地 + 武松/蒋门神关节人偶 -->
+      <section class="panel active" id="panel-arena" role="tabpanel">
+        <div class="viewport-wrap" id="viewport-wrap">
+          <div class="canvas-mount" id="canvas-mount"></div>
+          <div class="viewport-fallback" id="viewport-fallback" hidden>
+            Three.js 加载失败，请确认网络可访问 CDN，或先切换上方三视图标签页审阅角色原画。
+          </div>
+
+          <div class="viewport-overlay-top">
+            <div class="scale-readout">场地 22m × 18m · 网格 1m · 武松 1.80m · 蒋门神 2.08m</div>
+            <div class="pose-status" id="pose-status">当前姿态：清醒戒备</div>
+          </div>
+
+          <div class="viewport-controls">
+            <div class="control-group" aria-label="动作姿态预览">
+              <span class="group-label">姿态</span>
+              <button type="button" class="ctrl-btn active" data-pose="idle">清醒戒备</button>
+              <button type="button" class="ctrl-btn" data-pose="tipsy">微醺醉步</button>
+              <button type="button" class="ctrl-btn" data-pose="feint">佯醉诱敌</button>
+              <button type="button" class="ctrl-btn" data-pose="yuanyang">玉环步·鸳鸯脚</button>
+              <button type="button" class="ctrl-btn" data-pose="charge">铁山撞柱</button>
+              <button type="button" class="ctrl-btn" data-pose="drink">饮酒</button>
+            </div>
+
+            <div class="control-group" aria-label="镜头与场景交互">
+              <span class="group-label">镜头</span>
+              <button type="button" class="ctrl-btn active" data-cam="ots">越肩战斗</button>
+              <button type="button" class="ctrl-btn" data-cam="top">俯视平面图</button>
+              <button type="button" class="ctrl-btn" data-cam="wusong">武松近景</button>
+              <button type="button" class="ctrl-btn" data-cam="jiang">蒋门神近景</button>
+              <button type="button" class="ctrl-btn accent" id="btn-toggle-vat">砸破酒缸（湿滑区）</button>
+              <button type="button" class="ctrl-btn" id="btn-toggle-hitbox">判定框：关</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: 武松三视图 -->
+      <section class="panel" id="panel-wusong" role="tabpanel">
+        <div class="sheet-layout">
+          <div class="sheet-image-box">
+            <img src="./assets/wusong-turnaround.jpg" alt="武松写实角色三视图" />
+          </div>
+          <aside class="sheet-specs">
+            <h2>武松（行者）建模规格</h2>
+            <dl class="spec-list">
+              <dt>身高体格</dt>
+              <dd>1.80m，精悍长臂、肩宽腰窄，强调拳脚与转身剪影</dd>
+              <dt>服装材质</dt>
+              <dd>粗麻素白短打（#D9D0BE）、朱红腰带（#A63429）、冷灰扎裤与麻布裹靴（#4F5356）、做旧皮革护腕</dd>
+              <dt>关键挂点</dt>
+              <dd>Socket_HipGourd（左腰酒葫芦）、Socket_RightHandProp（木凳/酒坛/朴刀）、Socket_LeftFist / RightFoot</dd>
+              <dt>绑定建议</dt>
+              <dd>Unity Humanoid 标准骨架；腰带双布片与酒葫芦加动态次级摆动（Dynamic Bone / Spring）</dd>
+              <dt>图生 3D 路线</dt>
+              <dd>可将本三视图作为正/侧/背参考导入 Blender / Tripo / Meshy 生成初模，再精修面部与手脚拓扑</dd>
+            </dl>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Tab 3: 蒋门神三视图 -->
+      <section class="panel" id="panel-jiang" role="tabpanel">
+        <div class="sheet-layout">
+          <div class="sheet-image-box">
+            <img src="./assets/jiangmenshen-turnaround.jpg" alt="蒋门神写实 Boss 三视图" />
+          </div>
+          <aside class="sheet-specs">
+            <h2>蒋忠（蒋门神）建模规格</h2>
+            <dl class="spec-list">
+              <dt>身高体格</dt>
+              <dd>2.08m，厚重桶腰相扑体格，肩宽约为武松 1.38 倍，确保越肩视角压迫感一眼立住</dd>
+              <dt>服装材质</dt>
+              <dd>深靛青无袖短褂（敞胸露伤疤）、钉扣宽皮带 + 暗朱腰巾（#A63429）、绑腿草革靴</dd>
+              <dt>可读性重点</dt>
+              <dd>宽厚前臂与沉重心下盘方便玩家读“崩山直拳”“霸王扑摔”与“掀地扫腿”起手</dd>
+              <dt>受击拆解</dt>
+              <dd>P2 暴怒摔跤与 P3 碎坛抹酒可叠加胸前酒湿高光贴图（Wetness Mask）强化视觉演进</dd>
+            </dl>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Tab 4: 交互道具表 -->
+      <section class="panel" id="panel-props" role="tabpanel">
+        <div class="sheet-layout">
+          <div class="sheet-image-box">
+            <img src="./assets/kuaihuolin-props-sheet.jpg" alt="快活林核心交互道具概念图" />
+          </div>
+          <aside class="sheet-specs">
+            <h2>快活林交互道具规格</h2>
+            <dl class="spec-list">
+              <dt>大酒缸（×2 组）</dt>
+              <dd>高 1.15m，预破碎两态 Mesh（完整 / 炸裂碎片）；碎裂生成半径 3m 湿滑 Decal，持续 12s，额外 +18 破架</dd>
+              <dt>小酒坛（×2 堆）</dt>
+              <dd>可捞起投掷投射物；命中致盲硬直 36f 并挂 5s 酒湿易伤（架势 ×1.15）</dd>
+              <dt>木凳 / 长凳（×2）</dt>
+              <dd>抄起后 3 次重砸耐久（+26 架势/击）+ 1 次投掷打断非霸体起手</dd>
+              <dt>八仙桌（×2）</dt>
+              <dd>撞碎/P1 转 P2 掀桌飞溅木屑，制造 12f 视觉冲击</dd>
+              <dt>酒葫芦（随身）</dt>
+              <dd>红绳系口，随武松醉步/受击轻晃，可与左下角 HUD 液面色调保持视觉统一</dd>
+            </dl>
+          </aside>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
