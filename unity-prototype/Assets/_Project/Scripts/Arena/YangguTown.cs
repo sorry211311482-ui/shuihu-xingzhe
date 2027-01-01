@@ -65,8 +65,8 @@ namespace Xingzhe.Arena
             if(Yoke!=null && Brother!=null)
             {
                 Yoke.SetParent(on ? Hero : Brother,false);
-                Yoke.localPosition=on ? new Vector3(0,1.4f,-.15f) : new Vector3(0,1,-.28f);
-                Yoke.localRotation=Quaternion.identity;
+                Yoke.localPosition=on ? Shoulder : YokePass.Offered;
+                Yoke.localRotation=AlongStreet;
             }
             Staff.gameObject.SetActive(!on && journey.Staff);
             blade.gameObject.SetActive(!on && journey.Blade);
@@ -97,7 +97,7 @@ namespace Xingzhe.Arena
             dropped.gameObject.SetActive(false);
             var step=journey.StreetStep;
             EnterTown(step==Street.Entry ? 40 : step==Street.Crowd ? 48 :
-                step==Street.Warrant ? 12 : step>=Street.Door ? 72 : 57);
+                step==Street.Warrant ? 12 : step>=Street.Door ? 72 : step==Street.Carry ? BasketRoute.Resume(journey) : 57);
             holding=false;
             PlaceBowls();
             SetCarry(step==Street.Carry);
@@ -111,8 +111,9 @@ namespace Xingzhe.Arena
             if(step==Street.Morning) Hero.forward=-Vector3.forward;
             if(Brother!=null)
             {
-                Brother.gameObject.SetActive(step<Street.Morning);
-                Brother.localRotation=Quaternion.Euler(0,carrying ? 0 : 180,0);
+                Brother.gameObject.SetActive(step<=Street.Door);
+                Brother.localRotation=Quaternion.Euler(0,carrying || step==Street.Brother ? 0 : 180,0);
+                if(Yoke) BasketSetup(step);
             }
         }
 
@@ -164,21 +165,16 @@ namespace Xingzhe.Arena
                 if(use) NextStreet();
                 return;
             }
-            float stop=step==Street.Entry ? 49 : step==Street.Carry ? 72 : 58;
-            Walk(move,step==Street.Carry ? 57 : 40,stop,carrying ? 2.35f : 4);
-            float z=Hero.position.z;
-            if(carrying)
+            if(step==Street.Carry)
             {
-                Hero.forward=Vector3.forward;
-                pace+=move.magnitude*Time.deltaTime;
-                if(Yoke!=null) Yoke.localRotation=Quaternion.Euler(0,0,(float)System.Math.Sin(pace*7)*3);
-                if(Brother!=null) Brother.position=new Vector3(101.62f,0,z-.55f);
-                if(use && z>=58 && z<=61 && journey.Offer()) Persist();
-                if(use && z>=63 && z<=65 && journey.Deliver()) Persist();
+                CarryFrame(move,use,Time.deltaTime);
+                return;
             }
+            Walk(move,40,step==Street.Entry ? 49 : 58);
+            float z=Hero.position.z;
             bool next=step==Street.Entry ? z>=48 :
                 step==Street.Crowd ? z>=48 :
-                step==Street.Brother ? use && z>=56 : z>=71;
+                step==Street.Brother && use && z>=56;
             if(!next) return;
             if(step==Street.Crowd)
             {
@@ -190,25 +186,20 @@ namespace Xingzhe.Arena
                 if(journey.AdvanceStreet(step)) { Persist(); BeginReunion(); }
                 return;
             }
-            NextStreet();
+            BeginTransfer(Transfer.Lift);
         }
 
         string StreetPrompt()
         {
             float z=Hero.position.z;
+            if(transfer!=Transfer.None) return BasketPrompt();
             switch(journey.StreetStep)
             {
                 case Street.Entry: return "紫石街    沿青石路走向炊饼摊    Shift / 按下左摇杆 奔跑";
                 case Street.Crowd: return "穿过人群，往前走。";
                 case Street.Brother: return z<56 ? "回到前方饼摊旁" :
                     "E / A 接过炊饼担";
-                case Street.Carry:
-                    if(z>=58 && z<=61 && !journey.Offered) return "武大：东头补鞋的，给他捎一个？\nE / A 答应送饼，或径直回家";
-                    if(z>=63 && z<=65 && journey.Offered)
-                        return journey.Delivered ? "鞋匠：你哥哥拿根绳子来，比这么长。满街找不出第二双。" : "补鞋摊    E / A 把饼搁在针线筐边";
-                    if(z>=66 && z<=69) return "王婆：武大，今儿收得早！    武大：我兄弟回来了！";
-                    if(journey.Offered && !journey.Delivered) return "将饼捎给右边的补鞋匠，或直走回家。";
-                    return "陪哥哥走到红灯下";
+                case Street.Carry: return BasketPrompt();
                 case Street.Door: return "武大：上头那钉眼是我踮脚钉歪的。    武松：下头那个呢？\n门内：我钉的。你哥哥挂得着。    E / A 进屋";
                 case Street.Kitchen:
                     return holding ? "回到左侧方桌旁，按 E / A 摆好三只碗" : "潘金莲：还擦？饭都凉了。二叔，劳你把碗摆了。\n走向后灶，E / A 取碗";

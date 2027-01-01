@@ -109,7 +109,7 @@ namespace Xingzhe.Arena
             {
                 if (road == Road.Off) { firstTiger=false; OpenRoad(); }
                 else UpdateRoad(move,use,more,retry);
-                if(reunion.Playing) return;
+                if(reunion.Playing || transfer==Transfer.Lift) return;
                 if (road != Road.Duel) attack = dodge = false;
                 Follow();
                 return;
@@ -301,7 +301,7 @@ namespace Xingzhe.Arena
 
         private void OnGUI()
         {
-            if(reunion.Playing) return;
+            if(reunion.Playing || transfer==Transfer.Lift) return;
             string prompt=road==Road.Off ? Prompt() : RoadPrompt();
             if(road==Road.Off && journey.TigerClear && run.Stage==ChapterStage.Forest)
                 prompt+="    Enter / Start 继续阳谷县";

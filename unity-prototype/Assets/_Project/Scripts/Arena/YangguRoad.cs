@@ -76,7 +76,12 @@ namespace Xingzhe.Arena
 
         void UpdateRoad(Vector3 move,bool use,bool more,bool retry)
         {
-            if (road==Road.Market) { StreetFrame(move,use); return; }
+            if (road==Road.Market)
+            {
+                if(transfer!=Transfer.None) TransferFrame(Time.deltaTime,retry);
+                else StreetFrame(move,use);
+                return;
+            }
             if (road==Road.Hunter || road==Road.Court || road==Road.Drop)
             {
                 VisitTown(move,use);
@@ -176,7 +181,7 @@ namespace Xingzhe.Arena
                     return "店家……你那房钱，倒该给的。\n" +
                         (journey.KnowsHunter ? "猎户：溪边那包袱是我弟的。" : "猎户：搭把手。扶你。你站得起来么？") +
                         $"    E / A 随猎户下冈\n{(firstTiger ? "首通 +100 阅历" : "已通关")}    铁肘反击已解锁    葫芦 {gourd.Capacity} 口 · 每口恢复 {gourd.HealPerSip}";
-                case Road.Market: return StreetPrompt();
+                case Road.Market: return trail && trail.gameObject.activeSelf ? "" : StreetPrompt();
                 case Road.Court:
                     if(Hero.position.z<10) return "阳谷县 · 入城    穿过朱门，走到左手公案旁。    WASD / 左摇杆";
                     return "阳谷县衙    知县：这千贯赏钱，武二郎，领了去罢。\n武松：一个押，怎分得匀？\nE / A 把赏银分给猎户，接过都头腰牌";

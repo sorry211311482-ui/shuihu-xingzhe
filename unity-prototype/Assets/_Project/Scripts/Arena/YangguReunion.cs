@@ -24,7 +24,17 @@ namespace Xingzhe.Arena
             var lens=View.GetComponent<Camera>();
             if(performance==null) performance=new ReunionLook(this);
             performance.Begin(lens);
-            titles=new GameObject("两声二郎",typeof(RectTransform)).AddComponent<Canvas>();
+            titles=CreateOverlay(lens,"两声二郎");
+            dialogue=Title(titles,0,.13f,31,TextAnchor.MiddleCenter);
+            var skip=Title(titles,.75f,.92f,18,TextAnchor.MiddleRight);
+            skip.text="Enter / Start   跳过";
+            skip.color=new Color(1,.89f,.66f);
+            DrawReunion();
+        }
+
+        Canvas CreateOverlay(Camera lens,string label)
+        {
+            var titles=new GameObject(label,typeof(RectTransform)).AddComponent<Canvas>();
             titles.transform.SetParent(transform,false);
             titles.renderMode=RenderMode.ScreenSpaceCamera;
             titles.worldCamera=lens;
@@ -33,14 +43,10 @@ namespace Xingzhe.Arena
             scale.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scale.referenceResolution=new Vector2(1280,720);
             scale.matchWidthOrHeight=.5f;
-            dialogue=Title(0,.13f,31,TextAnchor.MiddleCenter);
-            var skip=Title(.75f,.92f,18,TextAnchor.MiddleRight);
-            skip.text="Enter / Start   跳过";
-            skip.color=new Color(1,.89f,.66f);
-            DrawReunion();
+            return titles;
         }
 
-        Text Title(float left,float height,int size,TextAnchor align)
+        Text Title(Canvas titles,float left,float height,int size,TextAnchor align)
         {
             var text=new GameObject("字幕",typeof(RectTransform)).AddComponent<Text>();
             text.transform.SetParent(titles.transform,false);
