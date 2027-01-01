@@ -359,6 +359,7 @@ export class CombatEngine {
       vatsBroken: 0,
       pillarStuns: 0,
       maxDrunk: 0,
+      warmupBowls: 0,
     };
 
     // Player (Wu Song, 1.80m)
@@ -474,12 +475,70 @@ export class CombatEngine {
     this.log('踏入快活林：按住 Q 佯醉诱敌，F 精准弹反，E 抄家伙砸缸！');
   }
 
-  startMatch() {
-    if (this.mode !== 'playing') {
-      this.reset();
-      this.mode = 'playing';
-      this.emit('match_start', {});
+  /** Start match with optional "无三不过望" warmup bowls (0/1/2/3 -> drunk 0/20/40/56) */
+  startMatch(warmupBowls = 0) {
+    const bowls = clamp(Math.round(warmupBowls), 0, 3);
+    const drunkMap = [0, 20, 40, 56];
+    const startDrunk = drunkMap[bowls];
+    this.reset();
+    this.mode = 'playing';
+    this.player.drunk = startDrunk;
+    this.stats.warmupBowls = bowls;
+    this.stats.maxDrunk = startDrunk;
+    if (bowls === 0) {
+      this.log('滴酒未沾，清醒稳健踏入快活林！');
+    } else if (bowls === 1) {
+      this.log('无三不过望 · 浅饮一碗（醉意 20），拳风稳健！');
+    } else if (bowls === 2) {
+      this.log('无三不过望 · 连饮两碗（醉意 40 · 微醺），步法渐活！');
+    } else {
+      this.log('无三不过望 · 连干三碗透瓶香（醉意 56 · 微醺巅峰）踏入快活林！');
     }
+    this.emit('match_start', { warmupBowls: bowls, startDrunk });
+  }
+
+  /** Compute final Northern Song ink-seal battle rank */
+  computeBattleRank() {
+    if (this.mode === 'defeat') {
+      return {
+        title: '醉卧沙场',
+        seal: '败',
+        tier: 'D',
+        comment: '一时失手莫气馁，善用弹反、佯醉识破与大酒缸湿滑区再战蒋门神！',
+      };
+    }
+    const s = this.stats;
+    const score =
+      s.parries * 22 +
+      s.feintCounters * 30 +
+      s.yuanyangs * 20 +
+      s.vatsBroken * 16 +
+      s.pillarStuns * 26 +
+      (this.player.hp >= 65 ? 25 : 0) +
+      (this.elapsedSec <= 80 ? 20 : 0);
+
+    if (score >= 115 || (s.parries + s.feintCounters >= 4 && this.player.hp >= 50)) {
+      return {
+        title: '打虎英雄',
+        seal: '雄',
+        tier: 'S',
+        comment: '步法如神、招招破势，尽显景阳冈打虎行者之无双威风！',
+      };
+    }
+    if (score >= 55 || (s.maxDrunk >= 56 && s.feintCounters + s.yuanyangs >= 1)) {
+      return {
+        title: '饮酒豪侠',
+        seal: '侠',
+        tier: 'A',
+        comment: '我有十分酒，只有五分醉——借酒劲连环破敌，痛快淋漓！',
+      };
+    }
+    return {
+      title: '过关行者',
+      seal: '行',
+      tier: 'B',
+      comment: '稳扎稳打降伏蒋门神，下次不妨多试佯醉识破与撞柱博弈！',
+    };
   }
 
   emit(type, payload = {}) {
@@ -1889,7 +1948,13 @@ export class CombatEngine {
         this.emit('table_broken', { id: nearestTable.id, x: nearestTable.x, z: nearestTable.z });
       }
       this._triggerShake(12, 0.30);
-      this.emit('phase_shift', { phase: 2 });
+      this.emit('phase_shift', {
+        phase: 2,
+        x: b.x,
+        z: b.z,
+        tableX: nearestTable ? nearestTable.x : b.x + 1.5,
+        tableZ: nearestTable ? nearestTable.z : b.z,
+      });
       this.emit('callout', { text: '二阶段 · 暴怒摔跤！“醉汉找死！”', tone: 'red' });
       this.log('蒋门神掀翻木桌进入二阶段：解锁「铁山撞柱」与「霸王扑摔」！');
     } else if (b.phase === 2 && b.hp <= 350) {
@@ -1902,8 +1967,8 @@ export class CombatEngine {
       b.moveId = null;
       b.dangerCue = null;
       this._triggerShake(12, 0.32);
-      this.emit('phase_shift', { phase: 3 });
-      this.emit('callout', { text: '三阶段 · 困兽拼命！', tone: 'red' });
+      this.emit('phase_shift', { phase: 3, x: b.x, z: b.z });
+      this.emit('callout', { text: '三阶段 · 碎坛抹酒拼命！', tone: 'red' });
       this.log('蒋门神碎坛泼酒进入绝命三阶段：攻势加快，寻破绽一脚定音！');
     }
   }
@@ -1953,6 +2018,10 @@ export class CombatEngine {
       canExecute: b.state === 'guard_broken',
       combatLog: this.combatLog,
       stats: { ...this.stats },
+      rank: this.mode === 'victory' || this.mode === 'defeat' ? this.computeBattleRank() : null,
+      isP3Finisher:
+        (p.state === 'finisher' && (p.finisherKind === 'execute' || b.phase === 3)) ||
+        this.mode === 'victory',
     };
   }
 }

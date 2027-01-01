@@ -209,6 +209,13 @@ export class CombatAudio {
     this._tone(0.16, 0.08, 'sine', 260, 490, 0.18);
   }
 
+  /** Tavern crowd short hype cheer on parry / feint counter / Yuanyang */
+  playCrowdHype() {
+    if (!this._ready()) return;
+    this._noiseBurst(0.02, 0.42, 'bandpass', 720, 1180, 1.8, 0.16);
+    this._tone(0.04, 0.14, 'triangle', 420, 560, 0.08);
+  }
+
   /** Tavern crowd cheer on victory */
   playCrowdCheer() {
     if (!this._ready()) return;

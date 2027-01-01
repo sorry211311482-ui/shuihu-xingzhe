@@ -26,6 +26,9 @@
     <!-- 2D 火星/酒水/木屑粒子反馈层 -->
     <canvas class="fx-canvas" id="fx-canvas" aria-hidden="true"></canvas>
 
+    <!-- 围观百姓水墨喊声气泡层 -->
+    <div class="crowd-bubbles" id="crowd-bubbles" aria-hidden="true"></div>
+
     <!-- 醉意屏边暖金/暗红微颤滤镜与命中闪光 -->
     <div class="drunk-vignette" id="drunk-vignette" aria-hidden="true"></div>
     <div class="hit-flash" id="hit-flash" aria-hidden="true"></div>
@@ -37,6 +40,7 @@
         <span class="brand-title">快活林 · 醉打蒋门神</span>
       </div>
       <div class="top-utilities">
+        <button type="button" class="utility-btn" id="btn-input-mode" title="切换键鼠或手柄提示">键鼠</button>
         <button type="button" class="utility-btn" id="btn-lock" aria-pressed="true">锁定：开</button>
         <button type="button" class="utility-btn" id="btn-sway" aria-pressed="true">醉晃：开</button>
         <button type="button" class="utility-btn" id="btn-audio" aria-pressed="true">音效：开</button>
@@ -91,12 +95,12 @@
       </div>
 
       <div class="feint-chain-cue" id="feint-chain-cue">
-        <span class="feint-chain-badge">★ 识破窗口 · 速按 R 零延迟接「玉环步·鸳鸯脚」</span>
+        <span class="feint-chain-badge">★ 识破窗口 · 速按 R / RT 零延迟接「玉环步·鸳鸯脚」</span>
       </div>
 
       <div class="break-cue" id="break-cue">
         <span class="break-dot"></span>
-        <span class="break-text">破防 · 按 R 处决</span>
+        <span class="break-text">破防 · 按 R / RT 处决</span>
       </div>
 
       <div class="callout-layer" id="callout-layer" aria-live="polite"></div>
@@ -200,50 +204,90 @@
       <ol class="combat-log" id="combat-log"></ol>
     </aside>
 
-    <!-- 右下角：极简键位提示 -->
-    <aside class="key-hints" aria-label="键位提示">
-      <div class="hint-row"><kbd>WASD</kbd> 移动 <kbd>鼠标</kbd> 视角 <kbd>Tab</kbd> 锁定</div>
-      <div class="hint-row"><kbd>左键/J</kbd> 轻1~4连 <kbd>右键/K</kbd> 重/切手重</div>
-      <div class="hint-row"><kbd>F</kbd> 格挡/10f弹反 <kbd>Space</kbd> 醉步闪避</div>
-      <div class="hint-row"><kbd>按住Q</kbd> 佯醉→<kbd>Space/F</kbd>识破→<kbd>R</kbd> 鸳鸯脚</div>
-      <div class="hint-row"><kbd>C/1</kbd> 饮酒(+35HP/+28醉) <kbd>E</kbd> 抄凳/投酒坛</div>
+    <!-- 右下角：极简键位提示（支持键鼠 / 手柄自动切换） -->
+    <aside class="key-hints" id="key-hints" aria-label="操作提示">
+      <div id="hints-kbm">
+        <div class="hint-row"><kbd>WASD</kbd> 移动 <kbd>鼠标</kbd> 视角 <kbd>Tab</kbd> 锁定</div>
+        <div class="hint-row"><kbd>左键/J</kbd> 轻1~4连 <kbd>右键/K</kbd> 重/切手重</div>
+        <div class="hint-row"><kbd>F</kbd> 格挡/10f弹反 <kbd>Space</kbd> 醉步闪避</div>
+        <div class="hint-row"><kbd>按住Q</kbd> 佯醉→<kbd>Space/F</kbd>识破→<kbd>R</kbd> 鸳鸯脚</div>
+        <div class="hint-row"><kbd>C/1</kbd> 饮酒(+35HP/+28醉) <kbd>E</kbd> 抄凳/投酒坛</div>
+      </div>
+      <div id="hints-gamepad" hidden>
+        <div class="hint-row"><kbd>左摇杆</kbd> 移动 <kbd>右摇杆</kbd> 视角 <kbd>R3</kbd> 锁定</div>
+        <div class="hint-row"><kbd>X</kbd> 轻1~4连 <kbd>Y</kbd> 重/切手重</div>
+        <div class="hint-row"><kbd>LB</kbd> 格挡/10f弹反 <kbd>A</kbd> 醉步闪避</div>
+        <div class="hint-row"><kbd>按住LT</kbd> 佯醉→<kbd>A/LB</kbd>识破→<kbd>RT</kbd> 鸳鸯脚</div>
+        <div class="hint-row"><kbd>B</kbd> 饮酒(+35HP/+28醉) <kbd>RB</kbd> 抄凳/投酒坛</div>
+      </div>
     </aside>
 
-    <!-- 开局遮罩 -->
+    <!-- 开局遮罩：含「无三不过望」三碗烈酒预热互动 -->
     <section class="overlay-screen" id="overlay-start" role="dialog" aria-modal="true" aria-label="开局界面">
       <div class="overlay-card">
         <div class="overlay-seal-row">
           <span class="seal-chip large">行</span>
-          <span class="overlay-chapter">第三回 · 垂直切片 3D 可操作试玩</span>
+          <span class="overlay-chapter">第三回 · 无三不过望 · 3D 可操作试玩</span>
         </div>
         <h2 class="overlay-title">快活林 · 醉打蒋门神</h2>
         <p class="overlay-desc">
-          北宋快活林 22m × 18m 街心竞技场 · 60Hz 严格帧数博弈。饮酒入「酣畅」甜区、按住 <strong>Q</strong> 佯醉诱敌识破、零延迟接「玉环步·鸳鸯脚」，或砸破大酒缸铺设湿滑区、引蒋门神「铁山撞柱」一举破防！
+          进快活林前路过三家悬幌酒肆——可按原著<strong>「无三不过望」</strong>连干 0~3 碗烈酒预热醉意（0 / 20 / 40 / 56），或一键清醒直接开战！支持键鼠与标准手柄即插即用。
         </p>
-        <div class="overlay-tips">
-          <div><span>酒 · 胆 · 破</span>饮酒回血推高醉意；识破/鸳鸯脚泄醉 -20</div>
-          <div><span>场景博弈</span>2 口大酒缸（3m 湿滑）、2 根立柱（撞晕 42f）、木凳与酒坛</div>
-          <div><span>三阶段 Boss</span>蒋门神 P1→P2→P3，具备 Suspicion 警惕记忆</div>
+
+        <div class="warmup-panel" id="warmup-panel">
+          <div class="warmup-header">
+            <span class="warmup-title">无三不过望 · 开场预热烈酒</span>
+            <span class="warmup-readout" id="warmup-readout">已饮 0 / 3 碗 · 开局醉意 0（清醒 · 伤 ×1.00）</span>
+          </div>
+          <div class="warmup-bowls" id="warmup-bowls">
+            <button type="button" class="bowl-chip" data-bowl="1">
+              <span class="bowl-icon"></span>
+              <span class="bowl-text">第一碗<small>醉意 20</small></span>
+            </button>
+            <button type="button" class="bowl-chip" data-bowl="2">
+              <span class="bowl-icon"></span>
+              <span class="bowl-text">第二碗<small>醉意 40 · 微醺</small></span>
+            </button>
+            <button type="button" class="bowl-chip" data-bowl="3">
+              <span class="bowl-icon"></span>
+              <span class="bowl-text">第三碗<small>醉意 56 · 逼近酣畅</small></span>
+            </button>
+          </div>
+          <div class="warmup-controls">
+            <button type="button" class="warmup-drink-btn" id="btn-warmup-drink">仰头干第 1 碗（醉意 0 → 20）</button>
+            <button type="button" class="utility-btn" id="btn-warmup-reset">清零（0 碗）</button>
+          </div>
         </div>
-        <div class="overlay-actions">
+
+        <div class="overlay-actions split">
+          <button type="button" class="secondary-btn" id="btn-quick-start" disabled>一键清醒开战（0 碗）</button>
           <button type="button" class="primary-btn" id="btn-start" disabled>正在加载快活林 3D 资产…</button>
         </div>
       </div>
     </section>
 
-    <!-- 胜利 / 战败重开遮罩 -->
-    <section class="overlay-screen" id="overlay-end" role="dialog" aria-modal="true" aria-label="结算界面" hidden>
-      <div class="overlay-card">
-        <div class="overlay-seal-row">
-          <span class="seal-chip large" id="end-seal">胜</span>
-          <span class="overlay-chapter" id="end-subtitle">快活林战报</span>
+    <!-- 终局水墨印章战绩结算板 -->
+    <section class="overlay-screen" id="overlay-end" role="dialog" aria-modal="true" aria-label="终局战绩结算" hidden>
+      <div class="overlay-card end-card">
+        <div class="end-header-row">
+          <div class="end-heading">
+            <div class="overlay-seal-row">
+              <span class="seal-chip large" id="end-seal">胜</span>
+              <span class="overlay-chapter" id="end-subtitle">快活林战报</span>
+            </div>
+            <h2 class="overlay-title" id="end-title">醉打蒋门神 · 大捷！</h2>
+            <p class="overlay-desc" id="end-desc">
+              武松贴身一记「玉环步·鸳鸯脚」将蒋门神踹翻在地，市井百姓齐声喝彩！
+            </p>
+          </div>
+          <div class="rank-stamp" id="end-rank-stamp" aria-label="战绩评定印章">
+            <span class="rank-stamp-label">评定</span>
+            <span class="rank-stamp-title" id="end-rank-title">打虎英雄</span>
+          </div>
         </div>
-        <h2 class="overlay-title" id="end-title">醉打蒋门神 · 大捷！</h2>
-        <p class="overlay-desc" id="end-desc">
-          武松贴身一记「玉环步·鸳鸯脚」将蒋门神踹翻在地，市井百姓齐声喝彩！
-        </p>
         <dl class="stats-grid" id="end-stats"></dl>
-        <div class="overlay-actions">
+        <div class="overlay-actions split">
+          <button type="button" class="secondary-btn" id="btn-back-warmup">重选三碗烈酒</button>
           <button type="button" class="primary-btn" id="btn-restart-end">再战快活林</button>
         </div>
       </div>

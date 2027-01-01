@@ -1,14 +1,19 @@
 /**
- * Kuaihuolin 3D Playable Demo — Three.js v0.170.0 Renderer + Northern Song HUD + Input Loop.
+ * Kuaihuolin 3D Playable Demo (M3 Polish) — Three.js v0.170.0 Renderer + 3D VFX +
+ * Northern Song Townsfolk Crowd + Standard Gamepad API + "无三不过望" Intro + Ink-Stamp Rating.
  * Offline zero-CDN: reuses ../web-character-lab/vendor/ and ../web-character-lab/assets/models/.
  */
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CombatAudio } from './audio.js';
-import { CombatEngine, FIXED_DT, PLAYER_ATTACKS, BOSS_MOVES } from './core.js';
+import { CombatEngine, FIXED_DT, PLAYER_ATTACKS, BOSS_MOVES, getDrunkTier } from './core.js';
+import { SpectatorCrowd } from './crowd.js';
+import { GamepadController } from './gamepad.js';
+import { ArenaVFX } from './vfx.js';
 
 const MODEL_BASE = '../web-character-lab/assets/models';
+const WARMUP_DRUNK_LEVELS = [0, 20, 40, 56];
 
 const DRUNK_GRADIENTS = {
   sober: ['#C8BFAA', '#ECE5D5'],
@@ -17,7 +22,7 @@ const DRUNK_GRADIENTS = {
   drunk: ['#8F241B', '#E96A5B'],
 };
 
-/** Build a subtle offline Northern Song bluestone courtyard tile texture */
+/** Offline Northern Song weathered bluestone courtyard tile texture */
 function createStoneFloorTexture() {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -34,7 +39,6 @@ function createStoneFloorTexture() {
       const warm = ((gx + gy) % 2) * 5;
       ctx.fillStyle = `rgb(${shade + warm}, ${shade + 2}, ${shade - 1})`;
       ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
-      // Warm dust speckle
       ctx.fillStyle = 'rgba(180, 146, 102, 0.08)';
       ctx.fillRect(gx * step + 8, gy * step + 8, step - 16, step - 16);
     }
@@ -77,7 +81,7 @@ function createPlaqueMesh() {
   );
 }
 
-/** 2D FX Particle Overlay (parry sparks, amber wine splash, wood splinters) */
+/** 2D FX Spark Overlay (complements 3D ArenaVFX) */
 class FxParticles {
   constructor(canvas) {
     this.canvas = canvas;
@@ -95,7 +99,7 @@ class FxParticles {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  burst(sx, sy, color, count = 22, speed = 260, size = 3.5) {
+  burst(sx, sy, color, count = 20, speed = 260, size = 3.5) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.35 + Math.random() * 0.85) * speed;
@@ -142,21 +146,33 @@ async function initPlayableDemo() {
   const fx = new FxParticles(document.getElementById('fx-canvas'));
   const audio = new CombatAudio();
   const engine = new CombatEngine();
+  const gamepad = new GamepadController();
 
-  // DOM HUD refs
   const dom = {
     btnStart: document.getElementById('btn-start'),
+    btnQuickStart: document.getElementById('btn-quick-start'),
+    btnWarmupDrink: document.getElementById('btn-warmup-drink'),
+    btnWarmupReset: document.getElementById('btn-warmup-reset'),
+    warmupReadout: document.getElementById('warmup-readout'),
+    bowlChips: Array.from(document.querySelectorAll('.bowl-chip')),
+    btnBackWarmup: document.getElementById('btn-back-warmup'),
     btnRestartEnd: document.getElementById('btn-restart-end'),
     btnRestartTop: document.getElementById('btn-restart-top'),
+    btnInputMode: document.getElementById('btn-input-mode'),
     btnSway: document.getElementById('btn-sway'),
     btnAudio: document.getElementById('btn-audio'),
     btnLock: document.getElementById('btn-lock'),
+    hintsKbm: document.getElementById('hints-kbm'),
+    hintsGamepad: document.getElementById('hints-gamepad'),
+    crowdBubbles: document.getElementById('crowd-bubbles'),
     overlayStart: document.getElementById('overlay-start'),
     overlayEnd: document.getElementById('overlay-end'),
     endSeal: document.getElementById('end-seal'),
     endSubtitle: document.getElementById('end-subtitle'),
     endTitle: document.getElementById('end-title'),
     endDesc: document.getElementById('end-desc'),
+    endRankStamp: document.getElementById('end-rank-stamp'),
+    endRankTitle: document.getElementById('end-rank-title'),
     endStats: document.getElementById('end-stats'),
     hitFlash: document.getElementById('hit-flash'),
     dangerCue: document.getElementById('danger-cue'),
@@ -198,7 +214,6 @@ async function initPlayableDemo() {
     combatLog: document.getElementById('combat-log'),
   };
 
-  // Three.js Scene setup
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -210,9 +225,9 @@ async function initPlayableDemo() {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x282019);
-  scene.fog = new THREE.FogExp2(0x3a2d20, 0.017);
+  scene.fog = new THREE.FogExp2(0x3a2d20, 0.016);
 
-  const camera = new THREE.PerspectiveCamera(60, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 150);
+  const camera = new THREE.PerspectiveCamera(60, mount.clientWidth / Math.max(1, mount.clientHeight), 0.1, 160);
   camera.position.set(1.3, 2.5, 8.2);
 
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -220,10 +235,10 @@ async function initPlayableDemo() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.14;
+  renderer.toneMappingExposure = 1.15;
   mount.appendChild(renderer.domElement);
 
-  // Afternoon warm sun + cool stone rim + gentle fill
+  // Lighting
   scene.add(new THREE.HemisphereLight(0xffdca8, 0x3b4046, 0.88));
   const sun = new THREE.DirectionalLight(0xffcc80, 2.3);
   sun.position.set(14, 16, 10);
@@ -231,7 +246,7 @@ async function initPlayableDemo() {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0005;
   sun.shadow.camera.near = 2;
-  sun.shadow.camera.far = 52;
+  sun.shadow.camera.far = 54;
   sun.shadow.camera.left = -16;
   sun.shadow.camera.right = 16;
   sun.shadow.camera.top = 16;
@@ -258,7 +273,7 @@ async function initPlayableDemo() {
   scene.add(floor);
 
   const fenceMat = new THREE.MeshStandardMaterial({ color: 0x593e29, roughness: 0.84 });
-  function addFence(x, z, w, d, h = 1.6) {
+  function addFence(x, z, w, d, h = 1.45) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fenceMat);
     m.position.set(x, h / 2, z);
     m.castShadow = true;
@@ -269,8 +284,12 @@ async function initPlayableDemo() {
   addFence(11, 0, 0.35, 18);
   addFence(-9.5, -9, 3.0, 0.35, 1.85);
   addFence(9.5, -9, 3.0, 0.35, 1.85);
-  addFence(-6.6, 9, 8.8, 0.35, 1.35);
-  addFence(6.6, 9, 8.8, 0.35, 1.35);
+  addFence(-6.6, 9, 8.8, 0.35, 1.3);
+  addFence(6.6, 9, 8.8, 0.35, 1.3);
+
+  // 3D VFX & Northern Song Spectator Crowd
+  const vfx = new ArenaVFX(scene);
+  const crowd = new SpectatorCrowd(scene, dom.crowdBubbles);
 
   // Load all 10 Blender GLB models from ../web-character-lab/assets/models/
   const loader = new GLTFLoader();
@@ -335,7 +354,7 @@ async function initPlayableDemo() {
     scene.add(m);
   }
 
-  // 3. Destructible Baxian Tables (×2) + Decorative Table Gourd
+  // 3. Destructible Baxian Tables (×2) + Decorative Gourd
   const tableViews = new Map();
   engine.tables.forEach((tbl, idx) => {
     const m = assets.table.clone(true);
@@ -382,11 +401,9 @@ async function initPlayableDemo() {
     scene.add(m);
     pickupViews.set(pk.id, m);
   }
-
-  // Active flying projectile meshes pool
   const projMeshes = new Map();
 
-  // 6. Bind Wu Song (1.80m) & Jiang Menshen (2.08m) hierarchical rigs
+  // 6. Bind Wu Song (1.80m) & Jiang Menshen (2.08m)
   function bindFighterRig(modelRoot) {
     const root = new THREE.Group();
     root.add(modelRoot);
@@ -397,7 +414,6 @@ async function initPlayableDemo() {
     const leftLeg = modelRoot.getObjectByName('LeftLeg') || new THREE.Group();
     const rightLeg = modelRoot.getObjectByName('RightLeg') || new THREE.Group();
     const hipGourd = modelRoot.getObjectByName('Socket_HipGourd') || null;
-
     return {
       root,
       pelvis,
@@ -415,9 +431,8 @@ async function initPlayableDemo() {
   const wusongRig = bindFighterRig(assets.wusong);
   scene.add(wusongRig.root);
 
-  // Attach held prop visuals to Wu Song's right hand!
   const handSocket = new THREE.Group();
-  handSocket.position.set(0.03, -0.58, -0.10);
+  handSocket.position.set(0.03, -0.58, -0.1);
   wusongRig.rightArm.add(handSocket);
   const heldStoolMesh = assets.stool.clone(true);
   heldStoolMesh.scale.setScalar(0.85);
@@ -435,7 +450,6 @@ async function initPlayableDemo() {
   const jiangRig = bindFighterRig(assets.jiang);
   scene.add(jiangRig.root);
 
-  // Boss Wine-Wet sheen highlight ring & Guard-Break aura under Boss
   const bossRing = new THREE.Mesh(
     new THREE.RingGeometry(0.78, 0.95, 32),
     new THREE.MeshBasicMaterial({ color: 0xe2a458, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
@@ -444,15 +458,63 @@ async function initPlayableDemo() {
   bossRing.position.y = 0.03;
   scene.add(bossRing);
 
-  // ===== Input & Camera State =====
+  // ===== Input, Warmup, Camera & VFX State =====
   const keys = new Set();
   let cameraYaw = 0;
   let cameraPitch = 0.22;
   let currentFov = 60;
-  let targetFov = 60;
   let pointerLocked = false;
   let flashTimer = 0;
   let endShown = false;
+  let warmupBowls = 0;
+  let warmupDrinkAnim = 0;
+  let inputMode = 'kbm';
+  let cinematicOrbit = 0;
+
+  function setInputMode(mode) {
+    inputMode = mode === 'gamepad' ? 'gamepad' : 'kbm';
+    const isGp = inputMode === 'gamepad';
+    dom.hintsKbm.hidden = isGp;
+    dom.hintsGamepad.hidden = !isGp;
+    dom.btnInputMode.textContent = isGp ? (gamepad.connected ? '手柄已连接' : '手柄提示') : '键鼠';
+  }
+
+  function updateWarmupUI() {
+    const drunkVal = WARMUP_DRUNK_LEVELS[warmupBowls];
+    const tier = getDrunkTier(drunkVal);
+    if (engine.mode === 'title') {
+      engine.player.drunk = drunkVal;
+    }
+    dom.warmupReadout.textContent = `已饮 ${warmupBowls} / 3 碗 · 开局醉意 ${drunkVal}（${tier.name} · 伤 ×${tier.dmgMult.toFixed(2)}）`;
+    dom.bowlChips.forEach((chip) => {
+      const idx = Number(chip.dataset.bowl);
+      chip.classList.toggle('drunk', idx <= warmupBowls);
+    });
+    if (warmupBowls < 3) {
+      const nextDrunk = WARMUP_DRUNK_LEVELS[warmupBowls + 1];
+      dom.btnWarmupDrink.disabled = false;
+      dom.btnWarmupDrink.textContent = `仰头干第 ${warmupBowls + 1} 碗（醉意 ${drunkVal} → ${nextDrunk}）`;
+    } else {
+      dom.btnWarmupDrink.disabled = true;
+      dom.btnWarmupDrink.textContent = '已满三碗透瓶香（醉意 56 · 微醺巅峰）';
+    }
+    dom.btnStart.textContent =
+      warmupBowls > 0 ? `带酒踏入快活林（${warmupBowls} 碗 · 醉意 ${drunkVal}）` : '踏入快活林（开始试玩）';
+  }
+
+  function setWarmupBowls(n, withFx = true) {
+    const clamped = Math.max(0, Math.min(3, Math.round(n)));
+    const increased = clamped > warmupBowls;
+    warmupBowls = clamped;
+    updateWarmupUI();
+    if (withFx && increased) {
+      audio.unlock();
+      audio.playDrink();
+      warmupDrinkAnim = 0.75;
+      vfx.spawnHitSparks(engine.player.x, 1.45, engine.player.z, false, 'gold');
+    }
+    updateHUD();
+  }
 
   function projectToScreen(wx, wy, wz) {
     const v = new THREE.Vector3(wx, wy, wz).project(camera);
@@ -479,29 +541,58 @@ async function initPlayableDemo() {
     flashTimer = 0.16;
   }
 
-  function startOrRestart(tryLock = false) {
+  function startOrRestart(bowls = warmupBowls, tryLock = false) {
     audio.unlock();
-    engine.startMatch();
+    engine.startMatch(bowls);
     endShown = false;
+    cinematicOrbit = 0;
     dom.overlayStart.hidden = true;
     dom.overlayEnd.hidden = true;
     cameraYaw = 0;
     cameraPitch = 0.22;
     syncArenaPropsVisuals();
+    if (bowls >= 3) {
+      crowd.cheer(1.0, ['好酒量！', '痛快！'], 2);
+      audio.playCrowdHype();
+    }
     if (tryLock && renderer.domElement.requestPointerLock) {
       try {
         Promise.resolve(renderer.domElement.requestPointerLock()).catch(() => {});
       } catch {
-        // Headless or browser gesture policy may ignore pointer lock cleanly
+        // Safe fallback
       }
     }
   }
 
   dom.btnStart.disabled = false;
-  dom.btnStart.textContent = '踏入快活林（开始试玩）';
-  dom.btnStart.addEventListener('click', () => startOrRestart(true));
-  dom.btnRestartEnd.addEventListener('click', () => startOrRestart(false));
-  dom.btnRestartTop.addEventListener('click', () => startOrRestart(false));
+  dom.btnQuickStart.disabled = false;
+  updateWarmupUI();
+
+  dom.btnWarmupDrink.addEventListener('click', () => setWarmupBowls(warmupBowls + 1, true));
+  dom.btnWarmupReset.addEventListener('click', () => setWarmupBowls(0, false));
+  dom.bowlChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const idx = Number(chip.dataset.bowl);
+      setWarmupBowls(idx === warmupBowls ? idx - 1 : idx, true);
+    });
+  });
+
+  dom.btnQuickStart.addEventListener('click', () => startOrRestart(0, true));
+  dom.btnStart.addEventListener('click', () => startOrRestart(warmupBowls, true));
+  dom.btnRestartEnd.addEventListener('click', () => startOrRestart(warmupBowls, false));
+  dom.btnRestartTop.addEventListener('click', () => startOrRestart(warmupBowls, false));
+  dom.btnBackWarmup.addEventListener('click', () => {
+    engine.reset();
+    endShown = false;
+    dom.overlayEnd.hidden = true;
+    dom.overlayStart.hidden = false;
+    updateWarmupUI();
+    updateHUD();
+  });
+
+  dom.btnInputMode.addEventListener('click', () => {
+    setInputMode(inputMode === 'kbm' ? 'gamepad' : 'kbm');
+  });
 
   dom.btnSway.addEventListener('click', () => {
     const on = stage.dataset.sway === 'on';
@@ -529,6 +620,7 @@ async function initPlayableDemo() {
 
   renderer.domElement.addEventListener('mousedown', (e) => {
     audio.unlock();
+    setInputMode('kbm');
     if (engine.mode !== 'playing') return;
     if (!pointerLocked && renderer.domElement.requestPointerLock) {
       try {
@@ -552,6 +644,7 @@ async function initPlayableDemo() {
 
   window.addEventListener('keydown', (e) => {
     audio.unlock();
+    setInputMode('kbm');
     const code = e.code;
     if (['Space', 'Tab'].includes(code)) e.preventDefault();
     if (keys.has(code)) return;
@@ -561,6 +654,13 @@ async function initPlayableDemo() {
       dom.btnAudio.click();
       return;
     }
+
+    if (engine.mode === 'title') {
+      if (code === 'Digit1' || code === 'KeyC') setWarmupBowls(warmupBowls + 1, true);
+      else if (code === 'Enter') startOrRestart(warmupBowls, true);
+      return;
+    }
+
     if (code === 'Tab' && engine.mode === 'playing') {
       dom.btnLock.click();
       return;
@@ -580,23 +680,28 @@ async function initPlayableDemo() {
     keys.delete(e.code);
   });
 
-  function readLiveInput() {
+  function readLiveInput(gpState) {
     let moveX = 0;
     let moveZ = 0;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) moveX -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) moveX += 1;
     if (keys.has('KeyW') || keys.has('ArrowUp')) moveZ -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) moveZ += 1;
+
+    if (gpState && Math.hypot(gpState.moveX, gpState.moveZ) > 0.01) {
+      moveX = gpState.moveX;
+      moveZ = gpState.moveZ;
+    }
+
     return {
       moveX,
       moveZ,
       cameraYaw,
-      guardHeld: keys.has('KeyF') || keys.has('ShiftLeft') || keys.has('ShiftRight'),
-      feintHeld: keys.has('KeyQ'),
+      guardHeld: keys.has('KeyF') || keys.has('ShiftLeft') || keys.has('ShiftRight') || Boolean(gpState?.guardHeld),
+      feintHeld: keys.has('KeyQ') || Boolean(gpState?.feintHeld),
     };
   }
 
-  // ===== Visual Sync Helpers =====
   function syncArenaPropsVisuals() {
     for (const vat of engine.vats) {
       const view = vatViews.get(vat.id);
@@ -617,11 +722,9 @@ async function initPlayableDemo() {
       const view = pickupViews.get(pk.id);
       if (view) view.visible = pk.available;
     }
-    // Sync held prop in Wu Song's right hand
     heldStoolMesh.visible = Boolean(engine.player.heldProp && engine.player.heldProp.kind === 'stool');
     heldJarMesh.visible = Boolean(engine.player.heldProp && engine.player.heldProp.kind === 'jar');
 
-    // Sync active flying projectiles
     const activeIds = new Set();
     for (const pr of engine.projectiles) {
       activeIds.add(pr.id);
@@ -643,12 +746,10 @@ async function initPlayableDemo() {
     }
   }
 
-  /** Procedural hierarchical pose driver for Wu Song & Jiang Menshen (right-hand rule verified!) */
   function animateCharacters(t) {
     const p = engine.player;
     const b = engine.boss;
 
-    // --- WU SONG ---
     wusongRig.root.position.set(p.x, p.y, p.z);
     wusongRig.root.rotation.set(0, p.facing, 0);
     wusongRig.pelvis.position.y = wusongRig.basePelvisY;
@@ -658,8 +759,12 @@ async function initPlayableDemo() {
     wusongRig.leftLeg.rotation.set(0.14, 0, -0.04);
     wusongRig.rightLeg.rotation.set(-0.14, 0, 0.04);
 
-    const speed = Math.hypot(p.vx, p.vz);
-    if (p.state === 'locomotion') {
+    if (warmupDrinkAnim > 0 && engine.mode === 'title') {
+      const k = Math.sin((warmupDrinkAnim / 0.75) * Math.PI);
+      wusongRig.leftArm.rotation.set(0.56 + 1.65 * k, 0.38 * k, -0.25 * k);
+      wusongRig.pelvis.rotation.x = 0.2 * k;
+    } else if (p.state === 'locomotion') {
+      const speed = Math.hypot(p.vx, p.vz);
       if (speed > 0.3) {
         const stride = Math.sin(t * 10.5);
         wusongRig.leftLeg.rotation.x = stride * 0.52;
@@ -676,7 +781,6 @@ async function initPlayableDemo() {
       wusongRig.leftArm.rotation.set(1.45, 0.55, -0.45);
       wusongRig.rightArm.rotation.set(1.38, -0.52, 0.42);
     } else if (p.state === 'feint') {
-      // Iconic drunken lure: shoulders dropped, swaying exposed center
       wusongRig.pelvis.position.y -= 0.1;
       wusongRig.pelvis.rotation.set(-0.18, -0.26, 0.24 + Math.sin(t * 4.2) * 0.1);
       wusongRig.leftArm.rotation.set(0.22, 0, -0.58);
@@ -724,9 +828,8 @@ async function initPlayableDemo() {
       wusongRig.leftArm.rotation.set(1.35, 0.4, -0.45);
       wusongRig.rightArm.rotation.set(1.55, -0.35, 0.35);
     } else if (p.state === 'finisher') {
-      // Signature leaping double heart-kick ("玉环步 · 鸳鸯脚")
       const k = Math.sin(Math.min(1, p.stateFrame / 36) * Math.PI);
-      wusongRig.root.position.y = 0.28 * k;
+      wusongRig.root.position.y = 0.3 * k;
       wusongRig.pelvis.rotation.set(0.38 * k, 0.42 * k, 0.16 * k);
       if (p.stateFrame < 17) {
         wusongRig.leftLeg.rotation.x = 1.48 * k;
@@ -739,8 +842,7 @@ async function initPlayableDemo() {
       wusongRig.rightArm.rotation.set(0.65, -0.3, 0.45);
     } else if (p.state === 'staggered') {
       if (p.staggerKind === 'hiccup') {
-        const j = Math.sin(t * 20) * 0.14;
-        wusongRig.pelvis.rotation.set(0.18 + j, 0, Math.sin(t * 8) * 0.22);
+        wusongRig.pelvis.rotation.set(0.18 + Math.sin(t * 20) * 0.14, 0, Math.sin(t * 8) * 0.22);
         wusongRig.leftArm.rotation.set(1.1, 0.3, -0.3);
       } else {
         wusongRig.pelvis.rotation.x = 0.34;
@@ -757,7 +859,6 @@ async function initPlayableDemo() {
         wusongRig.baseGourdRotZ + Math.sin(t * (p.drunk >= 60 ? 4.4 : 2.5)) * (p.drunk >= 60 ? 0.18 : 0.06);
     }
 
-    // --- JIANG MENSHEN ---
     jiangRig.root.position.set(b.x, b.y, b.z);
     jiangRig.root.rotation.set(0, b.facing, 0);
     jiangRig.pelvis.position.y = jiangRig.basePelvisY;
@@ -819,7 +920,6 @@ async function initPlayableDemo() {
       jiangRig.root.rotation.x = -Math.PI * 0.48;
     }
 
-    // Boss ground target indicator ring
     bossRing.position.set(b.x, 0.032, b.z);
     if (b.state === 'guard_broken') {
       bossRing.material.color.setHex(0xd4473a);
@@ -833,10 +933,26 @@ async function initPlayableDemo() {
     }
   }
 
-  /** Over-the-shoulder camera with lock-on framing, hitstop FOV punch, and micro-shake */
   function updateCamera(dt) {
     const p = engine.player;
     const b = engine.boss;
+    const snap = engine.getSnapshot();
+
+    if (snap.isP3Finisher) {
+      cinematicOrbit += dt * 0.72;
+      const midX = (p.x + b.x) * 0.5;
+      const midZ = (p.z + b.z) * 0.5;
+      const radius = 3.65;
+      const ang = cameraYaw + 0.68 + Math.sin(cinematicOrbit) * 0.35;
+      const cx = Math.max(-9.8, Math.min(9.8, midX + Math.sin(ang) * radius));
+      const cz = Math.max(-7.8, Math.min(8.2, midZ + Math.cos(ang) * radius));
+      camera.position.lerp(new THREE.Vector3(cx, 1.38, cz), Math.min(1, dt * 8));
+      camera.lookAt(midX, 1.15, midZ);
+      currentFov += (49 - currentFov) * Math.min(1, dt * 9);
+      camera.fov = currentFov;
+      camera.updateProjectionMatrix();
+      return;
+    }
 
     if (engine.lockOn && engine.mode === 'playing') {
       const toBossYaw = Math.atan2(-(b.x - p.x), -(b.z - p.z));
@@ -845,7 +961,6 @@ async function initPlayableDemo() {
       cameraYaw += diff * Math.min(1, dt * 6.5);
     }
 
-    // Position camera behind & slightly right of Wu Song's shoulder (classic OTS)
     const distBack = 4.65;
     const sideRight = 0.72;
     const camHeight = 2.18 + Math.sin(cameraPitch) * 1.45;
@@ -855,15 +970,10 @@ async function initPlayableDemo() {
     const rightX = Math.cos(cameraYaw);
     const rightZ = -Math.sin(cameraYaw);
 
-    let desiredX = p.x - fwdX * distBack + rightX * sideRight;
-    let desiredZ = p.z - fwdZ * distBack + rightZ * sideRight;
+    let desiredX = Math.max(-10.1, Math.min(10.1, p.x - fwdX * distBack + rightX * sideRight));
+    let desiredZ = Math.max(-8.1, Math.min(8.6, p.z - fwdZ * distBack + rightZ * sideRight));
     let desiredY = camHeight;
 
-    // Keep camera inside courtyard walls
-    desiredX = Math.max(-10.1, Math.min(10.1, desiredX));
-    desiredZ = Math.max(-8.1, Math.min(8.6, desiredZ));
-
-    // Micro camera shake
     if (engine.shakeFrames > 0) {
       const s = engine.shakeIntensity * (engine.shakeFrames / 12);
       desiredX += (Math.random() - 0.5) * s;
@@ -871,15 +981,11 @@ async function initPlayableDemo() {
     }
 
     camera.position.lerp(new THREE.Vector3(desiredX, desiredY, desiredZ), Math.min(1, dt * 10));
-
-    // Look at midpoint biased toward Boss when locked on
     const lookX = engine.lockOn ? p.x * 0.42 + b.x * 0.58 : p.x + fwdX * 4.5;
     const lookZ = engine.lockOn ? p.z * 0.42 + b.z * 0.58 : p.z + fwdZ * 4.5;
-    const lookY = 1.32;
-    camera.lookAt(lookX, lookY, lookZ);
+    camera.lookAt(lookX, 1.32, lookZ);
 
-    // Dynamic FOV punch
-    targetFov = engine.hitstopFrames > 0 ? 54.5 : 60;
+    const targetFov = engine.hitstopFrames > 0 ? 54.5 : 60;
     currentFov += (targetFov - currentFov) * Math.min(1, dt * 12);
     if (Math.abs(camera.fov - currentFov) > 0.05) {
       camera.fov = currentFov;
@@ -887,7 +993,6 @@ async function initPlayableDemo() {
     }
   }
 
-  /** Process engine combat events -> Audio + Particles + Flash + Callouts */
   function handleEngineEvents() {
     const events = engine.drainEvents();
     for (const ev of events) {
@@ -895,52 +1000,88 @@ async function initPlayableDemo() {
         pushCallout(ev.text, ev.tone);
       } else if (ev.type === 'hit') {
         audio.playHit(ev.heavy);
+        vfx.spawnHitSparks(ev.x, 1.32, ev.z, ev.heavy, 'gold');
+        if (ev.heavy) vfx.spawnDustBurst(ev.x, ev.z, 10, 0.5);
         const s = projectToScreen(ev.x, 1.35, ev.z);
-        fx.burst(s.x, s.y, ev.heavy ? '#F4C476' : '#F3ECE0', ev.heavy ? 24 : 12, ev.heavy ? 290 : 190, ev.heavy ? 4 : 3);
+        fx.burst(s.x, s.y, ev.heavy ? '#F4C476' : '#F3ECE0', ev.heavy ? 20 : 10, ev.heavy ? 280 : 180, ev.heavy ? 3.8 : 2.8);
         if (ev.heavy) triggerFlash('gold');
       } else if (ev.type === 'parry') {
         audio.playParry();
+        audio.playCrowdHype();
         triggerFlash('gold');
+        vfx.spawnHitSparks(ev.x, 1.32, ev.z, true, 'gold');
+        vfx.spawnShockwave(ev.x, 1.25, ev.z, 0xffe296, 3.6, 0.36, true);
+        crowd.cheer(1.0, ['好！', '漂亮！', '硬气！'], 2);
         const s = projectToScreen(ev.x, 1.3, ev.z);
-        fx.burst(s.x, s.y, '#FFE49E', 32, 360, 4.2);
+        fx.burst(s.x, s.y, '#FFE49E', 28, 350, 4.0);
       } else if (ev.type === 'block') {
         audio.playBlock();
+        vfx.spawnHitSparks(ev.x, 1.22, ev.z, false, 'white');
         const s = projectToScreen(ev.x, 1.2, ev.z);
         fx.burst(s.x, s.y, '#D9D0BE', 10, 160, 2.5);
       } else if (ev.type === 'danger') {
         audio.playDanger();
       } else if (ev.type === 'vat_broken') {
         audio.playVatBreak();
+        vfx.spawnVatShatter(ev.x, ev.z, Boolean(ev.small));
         const s = projectToScreen(ev.x, 0.7, ev.z);
-        fx.burst(s.x, s.y, '#D98E32', 36, 300, 4.5);
-        fx.burst(s.x, s.y, '#5A3622', 16, 240, 5.0);
+        fx.burst(s.x, s.y, '#D98E32', 30, 290, 4.2);
       } else if (ev.type === 'table_broken') {
         audio.playPillarCrash();
+        vfx.spawnTableFlipDebris(ev.x, ev.z);
         const s = projectToScreen(ev.x, 0.8, ev.z);
-        fx.burst(s.x, s.y, '#8B623E', 26, 270, 4.5);
+        fx.burst(s.x, s.y, '#8B623E', 22, 260, 4.2);
+      } else if (ev.type === 'phase_shift') {
+        if (ev.phase === 2) {
+          audio.playPillarCrash();
+          vfx.spawnTableFlipDebris(ev.tableX ?? ev.x, ev.tableZ ?? ev.z);
+          vfx.spawnShockwave(ev.x, 0.2, ev.z, 0xd4473a, 4.8, 0.48, false);
+          crowd.cheer(1.1, ['当心！', '掀桌了！'], 2);
+        } else if (ev.phase === 3) {
+          audio.playVatBreak();
+          vfx.spawnPhase3WineSmash(ev.x, ev.z);
+          crowd.cheer(1.2, ['狠人！', '拼命了！'], 2);
+        }
       } else if (ev.type === 'drink_start') {
         audio.playDrink();
       } else if (ev.type === 'feint_counter') {
         audio.playFeintCounter();
+        audio.playCrowdHype();
         triggerFlash('gold');
+        vfx.spawnHitSparks(ev.x, 1.35, ev.z, true, 'gold');
+        vfx.spawnShockwave(ev.x, 1.25, ev.z, 0xffd886, 4.2, 0.42, true);
+        vfx.spawnDustBurst(ev.x, ev.z, 12, 0.55);
+        crowd.cheer(1.25, ['漂亮！', '好计策！', '痛快！'], 3);
         const s = projectToScreen(ev.x, 1.35, ev.z);
-        fx.burst(s.x, s.y, '#FFD886', 36, 340, 4.4);
+        fx.burst(s.x, s.y, '#FFD886', 34, 340, 4.4);
       } else if (ev.type === 'yuanyang') {
         audio.playYuanyang();
+        audio.playCrowdHype();
         triggerFlash('gold');
+        vfx.spawnYuanyangImpact(ev.x, ev.z);
+        crowd.cheer(1.45, ['痛快！', '好脚法！', '漂亮！'], 3);
         const s = projectToScreen(ev.x, 1.3, ev.z);
-        fx.burst(s.x, s.y, '#FFD886', 44, 420, 4.8);
+        fx.burst(s.x, s.y, '#FFD886', 40, 410, 4.6);
+      } else if (ev.type === 'guard_break') {
+        vfx.spawnShockwave(ev.x, 1.1, ev.z, 0xd4473a, 4.4, 0.46, true);
+        crowd.cheer(1.3, ['好！', '破防了！', '痛快！'], 3);
       } else if (ev.type === 'pillar_crash') {
         audio.playPillarCrash();
+        audio.playCrowdHype();
         triggerFlash('gold');
-        const s = projectToScreen(ev.x, 1.5, ev.z);
-        fx.burst(s.x, s.y, '#D9D0BE', 32, 320, 4.2);
+        vfx.spawnDustBurst(ev.x, ev.z, 22, 0.9);
+        vfx.spawnShockwave(ev.x, 1.2, ev.z, 0xf4c476, 4.5, 0.46, true);
+        crowd.cheer(1.35, ['漂亮！', '撞晕了！', '痛快！'], 3);
       } else if (ev.type === 'whoosh' || ev.type === 'throw') {
         audio.playWhoosh();
+        if (engine.player.state === 'dodge') {
+          vfx.spawnDustBurst(engine.player.x, engine.player.z, 6, 0.3);
+        }
       } else if (ev.type === 'hiccup') {
         audio.playHiccup();
       } else if (ev.type === 'player_hit') {
         audio.playHit(true);
+        vfx.spawnHitSparks(engine.player.x, 1.2, engine.player.z, true, 'red');
         triggerFlash('red');
         stage.classList.remove('shake');
         void stage.offsetWidth;
@@ -948,18 +1089,18 @@ async function initPlayableDemo() {
       } else if (ev.type === 'victory') {
         audio.playCrowdCheer();
         triggerFlash('gold');
+        vfx.spawnYuanyangImpact(engine.boss.x, engine.boss.z);
+        crowd.cheer(1.8, ['好！', '漂亮！', '痛快！', '行者威武！'], 5);
       }
     }
   }
 
-  /** Sync all HUD elements from immutable core.js CombatSnapshot */
   let lastLogHash = '';
   function updateHUD() {
     const snap = engine.getSnapshot();
     const tier = snap.drunkTier;
     stage.dataset.drunkTier = tier.id;
 
-    // Boss HP + Trail + Posture + Phases + Suspicion
     const bossHpPct = (snap.bossHp / snap.bossMaxHp) * 100;
     const bossTrailPct = (snap.bossHpTrail / snap.bossMaxHp) * 100;
     dom.bossHpFill.style.width = `${bossHpPct.toFixed(2)}%`;
@@ -973,7 +1114,6 @@ async function initPlayableDemo() {
 
     dom.phaseDots.forEach((dot) => {
       const ph = Number(dot.dataset.phase);
-      // Phase 1 active: all 3 lit; Phase 2: 2 lit; Phase 3: 1 lit
       dot.classList.toggle('active', ph >= snap.bossPhase);
     });
 
@@ -982,7 +1122,6 @@ async function initPlayableDemo() {
     dom.bossSuspFill.style.backgroundColor = suspPct >= 60 ? '#D4473A' : '#E2A458';
     dom.bossSuspText.textContent = `${suspPct}%`;
 
-    // Center Cues (Danger / Feint Chain / Break Execution)
     if (snap.unblockableWarning) {
       dom.dangerLabel.textContent = snap.unblockableWarning.label;
       dom.dangerCue.classList.add('visible');
@@ -992,7 +1131,6 @@ async function initPlayableDemo() {
     dom.feintChainCue.classList.toggle('visible', snap.feintChainActive);
     dom.breakCue.classList.toggle('visible', snap.canExecute);
 
-    // Player HP + Delayed Bleed Ghost
     const hpPct = (snap.playerHp / snap.playerMaxHp) * 100;
     const bleedTotalPct = Math.min(100, ((snap.playerHp + snap.pendingBleed) / snap.playerMaxHp) * 100);
     dom.playerHpFill.style.width = `${hpPct.toFixed(2)}%`;
@@ -1002,7 +1140,6 @@ async function initPlayableDemo() {
     dom.bleedIndicator.hidden = snap.pendingBleed <= 0.2;
     dom.bleedValue.textContent = snap.pendingBleed.toFixed(1);
 
-    // 3 Courage Orbs (pulse when >= 200 ready for Yuanyang!)
     dom.courageOrbs.forEach((orb, idx) => {
       const slotFill = Math.max(0, Math.min(100, snap.courage - idx * 100));
       orb.querySelector('.orb-fill').style.width = `${slotFill.toFixed(1)}%`;
@@ -1011,7 +1148,6 @@ async function initPlayableDemo() {
     });
     dom.courageText.textContent = `${Math.floor(snap.courage)}`;
 
-    // Gourd Liquid SVG (0..100 maps y from 120 down to 20)
     const liquidY = 120 - (snap.drunk / 100) * 100;
     dom.gourdLiquidRect.setAttribute('y', liquidY.toFixed(1));
     dom.gourdWave.setAttribute(
@@ -1028,21 +1164,21 @@ async function initPlayableDemo() {
     dom.tierStats.textContent = `伤 ×${tier.dmgMult.toFixed(2)} · 破 ×${tier.postureMult.toFixed(2)} · 胆 ×${tier.courageMult.toFixed(2)}`;
 
     if (snap.heldProp) {
+      const throwKey = inputMode === 'gamepad' ? 'RB' : 'E';
       dom.heldPropPill.textContent =
         snap.heldProp.kind === 'stool'
-          ? `手持：木凳（剩余 ${snap.heldProp.uses}/3 次重砸 · 按 E 投掷）`
-          : '手持：小酒坛（按 E 或左键掷出致盲）';
+          ? `手持：木凳（剩余 ${snap.heldProp.uses}/3 次重砸 · 按 ${throwKey} 投掷）`
+          : `手持：小酒坛（按 ${throwKey} 掷出致盲）`;
     } else {
-      dom.heldPropPill.textContent = '空手拳脚（靠近木凳/酒坛按 E 抄家伙）';
+      const pickKey = inputMode === 'gamepad' ? 'RB' : 'E';
+      dom.heldPropPill.textContent = `空手拳脚（靠近木凳/酒坛按 ${pickKey} 抄家伙）`;
     }
 
-    // Player Bidirectional Posture
     const pPosHalf = (snap.playerPosture / snap.playerPostureMax) * 50;
     dom.playerPostureLeft.style.width = `${pPosHalf.toFixed(2)}%`;
     dom.playerPostureRight.style.width = `${pPosHalf.toFixed(2)}%`;
     dom.playerPostureWrap.classList.toggle('active', snap.playerPosture > 1);
 
-    // Top-right status badges & log
     dom.wetStatus.hidden = snap.wetZoneSec <= 0;
     if (!dom.wetStatus.hidden) {
       dom.wetStatus.textContent = `酒缸湿滑区 ${snap.wetZoneSec.toFixed(1)}s（敌急停/受重击 +18 破架）`;
@@ -1064,25 +1200,28 @@ async function initPlayableDemo() {
       }
     }
 
-    // Victory / Defeat Overlay
     if ((snap.mode === 'victory' || snap.mode === 'defeat') && !endShown) {
       endShown = true;
       if (document.pointerLockElement) document.exitPointerLock();
       const win = snap.mode === 'victory';
-      dom.endSeal.textContent = win ? '胜' : '败';
-      dom.endSubtitle.textContent = win ? '第三回 · 快活林大捷' : '第三回 · 力竭暂退';
-      dom.endTitle.textContent = win ? '醉打蒋门神 · 完胜！' : '一时失手 · 再战快活林';
-      dom.endDesc.textContent = win
-        ? '武松「玉环步·鸳鸯脚」定音，蒋门神摔翻街心，快活林市井百姓齐声喝彩！'
-        : '莫慌，善用 F 10f 精准弹反、按住 Q 佯醉识破与大酒缸湿滑区再战！';
+      const rank = snap.rank || engine.computeBattleRank();
+      dom.endSeal.textContent = rank.seal;
+      dom.endSubtitle.textContent = win ? '第三回 · 快活林大捷 · 战绩评定' : '第三回 · 力竭暂退 · 战绩评定';
+      dom.endTitle.textContent = win ? `醉打蒋门神 · ${rank.title}` : `一时失手 · ${rank.title}`;
+      dom.endDesc.textContent = rank.comment;
+
+      dom.endRankStamp.className = `rank-stamp tier-${rank.tier}`;
+      dom.endRankTitle.textContent = rank.title;
 
       const rows = [
         ['战斗耗时', `${snap.elapsedSec.toFixed(1)}s`],
         ['精准弹反', `${snap.stats.parries} 次`],
         ['佯醉识破', `${snap.stats.feintCounters} 次`],
-        ['玉环步·鸳鸯脚', `${snap.stats.yuanyangs} 次`],
         ['砸破酒缸', `${snap.stats.vatsBroken} 口`],
         ['撞柱晕眩', `${snap.stats.pillarStuns} 次`],
+        ['鸳鸯脚', `${snap.stats.yuanyangs} 次`],
+        ['开场烈酒', `${snap.stats.warmupBowls} 碗`],
+        ['最高醉意', `${snap.stats.maxDrunk}`],
       ];
       dom.endStats.innerHTML = rows
         .map(([k, v]) => `<div class="stat-cell"><dt>${k}</dt><dd>${v}</dd></div>`)
@@ -1091,17 +1230,22 @@ async function initPlayableDemo() {
     }
   }
 
-  // Expose clean testing/diagnostic interface for automated verification
   window.__DEMO__ = {
     ready: true,
     engine,
-    start: () => startOrRestart(false),
+    vfx,
+    crowd,
+    setWarmupBowls: (n) => setWarmupBowls(n, true),
+    setInputMode: (m) => setInputMode(m),
+    start: (bowls = warmupBowls) => startOrRestart(bowls, false),
     getSnapshot: () => engine.getSnapshot(),
     stepFrames: (n, inputOverride = null) => {
       for (let i = 0; i < n; i++) {
-        engine.step(inputOverride || readLiveInput());
+        engine.step(inputOverride || readLiveInput(null));
         handleEngineEvents();
       }
+      vfx.update(FIXED_DT * Math.max(1, n * 0.25));
+      crowd.update(FIXED_DT * 2, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
@@ -1110,43 +1254,77 @@ async function initPlayableDemo() {
     },
     bufferAction: (act) => engine.bufferAction(act),
     breakVatA: () => {
-      engine.breakVat(engine.vats[0], '实测砸破大酒缸 A');
+      engine.breakVat(engine.vats[0], '砸破大酒缸 A');
       handleEngineEvents();
       syncArenaPropsVisuals();
       updateHUD();
     },
     triggerFeintCounterDemo: () => {
-      // Position Wu Song & Jiang face-to-face, drink to tipsy/high, trigger genuine Boss attack -> Feint Counter!
       engine.player.x = 0;
       engine.player.z = 0.2;
       engine.boss.x = 0;
       engine.boss.z = -1.9;
-      engine.player.drunk = 66; // 酣畅★
+      engine.player.drunk = 66;
       engine.player.state = 'feint';
       engine.player.feintHeld = true;
       engine._startBossMove('taunt_cleave');
-      engine.boss.hitFrame = 22; // within 12f feint window!
+      engine.boss.hitFrame = 22;
       engine.bufferAction('dodge');
       handleEngineEvents();
+      vfx.update(0.05);
+      crowd.update(0.05, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
       renderer.render(scene, camera);
     },
-    triggerDangerDemo: () => {
-      engine.boss.phase = 2;
-      engine.boss.hp = 720;
-      engine._startBossMove('iron_charge');
+    triggerPhase2FlipDemo: () => {
+      engine.boss.hp = 795;
+      engine._checkBossPhaseAndOutcome();
       handleEngineEvents();
+      vfx.update(0.08);
+      crowd.update(0.08, performance.now() * 0.001, camera);
+      syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
       renderer.render(scene, camera);
     },
+    triggerPhase3SmashDemo: () => {
+      engine.boss.phase = 2;
+      engine.boss.hp = 340;
+      engine._checkBossPhaseAndOutcome();
+      handleEngineEvents();
+      vfx.update(0.08);
+      crowd.update(0.08, performance.now() * 0.001, camera);
+      syncArenaPropsVisuals();
+      animateCharacters(engine.elapsedSec);
+      updateCamera(FIXED_DT);
+      updateHUD();
+      renderer.render(scene, camera);
+    },
+    triggerVictoryDemo: () => {
+      engine.stats.parries = 3;
+      engine.stats.feintCounters = 2;
+      engine.stats.yuanyangs = 2;
+      engine.stats.vatsBroken = 1;
+      engine.stats.pillarStuns = 1;
+      engine.elapsedSec = 42.6;
+      engine.boss.phase = 3;
+      engine.boss.hp = 0;
+      engine._checkBossPhaseAndOutcome();
+      handleEngineEvents();
+      vfx.update(0.08);
+      crowd.update(0.08, performance.now() * 0.001, camera);
+      syncArenaPropsVisuals();
+      animateCharacters(engine.elapsedSec);
+      updateCamera(0.15);
+      updateHUD();
+      renderer.render(scene, camera);
+    },
   };
 
-  // ===== Main 60Hz Fixed-Timestep Accumulator Loop =====
   let prevMs = performance.now();
   let accumulator = 0;
 
@@ -1155,16 +1333,38 @@ async function initPlayableDemo() {
     const dt = Math.min(0.1, (nowMs - prevMs) / 1000);
     prevMs = nowMs;
 
-    // Gatehouse red wine banners gentle breeze
     const tSec = nowMs * 0.001;
     banners.forEach((b, i) => {
       b.rotation.x = Math.sin(tSec * 2.2 + i) * 0.14;
       b.rotation.z = Math.cos(tSec * 1.4 + i) * 0.05;
     });
 
+    if (warmupDrinkAnim > 0) warmupDrinkAnim = Math.max(0, warmupDrinkAnim - dt);
+
+    const gp = gamepad.poll();
+    if (gp.active) {
+      audio.unlock();
+      if (inputMode !== 'gamepad') setInputMode('gamepad');
+      if (gp.startPressed) {
+        if (engine.mode === 'title' || engine.mode === 'victory' || engine.mode === 'defeat') {
+          startOrRestart(warmupBowls, false);
+        }
+      }
+      if (gp.toggleLock && engine.mode === 'playing') {
+        dom.btnLock.click();
+      }
+      if (engine.mode === 'playing') {
+        cameraYaw += gp.camDeltaYaw;
+        cameraPitch = Math.max(0.06, Math.min(0.62, cameraPitch + gp.camDeltaPitch));
+        for (const act of gp.actions) engine.bufferAction(act);
+      } else if (engine.mode === 'title' && gp.actions.includes('drink')) {
+        setWarmupBowls(warmupBowls + 1, true);
+      }
+    }
+
     if (engine.mode === 'playing') {
       accumulator += dt;
-      const input = readLiveInput();
+      const input = readLiveInput(gp.connected ? gp : null);
       let steps = 0;
       while (accumulator >= FIXED_DT && steps < 6) {
         engine.step(input);
@@ -1178,11 +1378,11 @@ async function initPlayableDemo() {
 
     if (flashTimer > 0) {
       flashTimer -= dt;
-      if (flashTimer <= 0) {
-        dom.hitFlash.classList.remove('active-gold', 'active-red');
-      }
+      if (flashTimer <= 0) dom.hitFlash.classList.remove('active-gold', 'active-red');
     }
 
+    vfx.update(dt);
+    crowd.update(dt, tSec, camera);
     syncArenaPropsVisuals();
     animateCharacters(tSec);
     updateCamera(dt);
@@ -1191,7 +1391,6 @@ async function initPlayableDemo() {
     renderer.render(scene, camera);
   }
 
-  // Initial pose & HUD render behind Start Overlay
   syncArenaPropsVisuals();
   animateCharacters(0);
   updateCamera(0.1);
