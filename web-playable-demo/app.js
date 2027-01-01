@@ -273,19 +273,25 @@ async function initPlayableDemo() {
   scene.add(floor);
 
   const fenceMat = new THREE.MeshStandardMaterial({ color: 0x593e29, roughness: 0.84 });
-  function addFence(x, z, w, d, h = 1.45) {
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x432c1b, roughness: 0.86 });
+  function addFence(x, z, w, d, h = 1.12) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), fenceMat);
     m.position.set(x, h / 2, z);
     m.castShadow = true;
     m.receiveShadow = true;
     scene.add(m);
+    // Timber top rail cap for authentic Song palisade silhouette
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.08, d + 0.08), postMat);
+    rail.position.set(x, h + 0.02, z);
+    rail.castShadow = true;
+    scene.add(rail);
   }
-  addFence(-11, 0, 0.35, 18);
-  addFence(11, 0, 0.35, 18);
-  addFence(-9.5, -9, 3.0, 0.35, 1.85);
-  addFence(9.5, -9, 3.0, 0.35, 1.85);
-  addFence(-6.6, 9, 8.8, 0.35, 1.3);
-  addFence(6.6, 9, 8.8, 0.35, 1.3);
+  addFence(-11, 0, 0.32, 18, 1.12);
+  addFence(11, 0, 0.32, 18, 1.12);
+  addFence(-9.5, -9, 3.0, 0.32, 1.15);
+  addFence(9.5, -9, 3.0, 0.32, 1.15);
+  addFence(-6.6, 9, 8.8, 0.32, 1.1);
+  addFence(6.6, 9, 8.8, 0.32, 1.1);
 
   // 3D VFX & Northern Song Spectator Crowd
   const vfx = new ArenaVFX(scene);
@@ -1245,11 +1251,11 @@ async function initPlayableDemo() {
         handleEngineEvents();
       }
       vfx.update(FIXED_DT * Math.max(1, n * 0.25));
-      crowd.update(FIXED_DT * 2, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
+      crowd.update(FIXED_DT * 2, performance.now() * 0.001, camera);
       renderer.render(scene, camera);
     },
     bufferAction: (act) => engine.bufferAction(act),
@@ -1258,6 +1264,7 @@ async function initPlayableDemo() {
       handleEngineEvents();
       syncArenaPropsVisuals();
       updateHUD();
+      crowd.update(0.016, performance.now() * 0.001, camera);
     },
     triggerFeintCounterDemo: () => {
       engine.player.x = 0;
@@ -1272,11 +1279,11 @@ async function initPlayableDemo() {
       engine.bufferAction('dodge');
       handleEngineEvents();
       vfx.update(0.05);
-      crowd.update(0.05, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
+      crowd.update(0.05, performance.now() * 0.001, camera);
       renderer.render(scene, camera);
     },
     triggerPhase2FlipDemo: () => {
@@ -1284,11 +1291,11 @@ async function initPlayableDemo() {
       engine._checkBossPhaseAndOutcome();
       handleEngineEvents();
       vfx.update(0.08);
-      crowd.update(0.08, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
+      crowd.update(0.08, performance.now() * 0.001, camera);
       renderer.render(scene, camera);
     },
     triggerPhase3SmashDemo: () => {
@@ -1297,11 +1304,11 @@ async function initPlayableDemo() {
       engine._checkBossPhaseAndOutcome();
       handleEngineEvents();
       vfx.update(0.08);
-      crowd.update(0.08, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(FIXED_DT);
       updateHUD();
+      crowd.update(0.08, performance.now() * 0.001, camera);
       renderer.render(scene, camera);
     },
     triggerVictoryDemo: () => {
@@ -1316,11 +1323,11 @@ async function initPlayableDemo() {
       engine._checkBossPhaseAndOutcome();
       handleEngineEvents();
       vfx.update(0.08);
-      crowd.update(0.08, performance.now() * 0.001, camera);
       syncArenaPropsVisuals();
       animateCharacters(engine.elapsedSec);
       updateCamera(0.15);
       updateHUD();
+      crowd.update(0.08, performance.now() * 0.001, camera);
       renderer.render(scene, camera);
     },
   };
@@ -1382,11 +1389,11 @@ async function initPlayableDemo() {
     }
 
     vfx.update(dt);
-    crowd.update(dt, tSec, camera);
     syncArenaPropsVisuals();
     animateCharacters(tSec);
     updateCamera(dt);
     updateHUD();
+    crowd.update(dt, tSec, camera);
     fx.updateAndDraw(dt);
     renderer.render(scene, camera);
   }
