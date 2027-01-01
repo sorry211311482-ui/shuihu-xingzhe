@@ -18,6 +18,8 @@ namespace Xingzhe.Arena
         private Font font;
         private static readonly string[] Cues = { "伏肩 · 扑", "转胯 · 掀", "甩尾 · 剪" };
 
+        public bool StreetPreview;
+        bool running, tracking;
         private void Start()
         {
             font = Font.CreateDynamicFontFromOSFont(new[]
@@ -26,6 +28,15 @@ namespace Xingzhe.Arena
             {
                 journey=new Progression.YangguJourney();
                 journey.ClearTiger();
+                if(StreetPreview)
+                {
+                    // Temporary save with tiger, appointment, loot and sparring complete.
+                    journey=Progression.YangguJourney.Load("1|51");
+                    OpenRoad();
+                    EnterStreet();
+                    Follow();
+                    return;
+                }
                 OpenRoad();
                 road=Road.Court;
                 EnterTown(0);
@@ -49,6 +60,7 @@ namespace Xingzhe.Arena
 
         private void Update()
         {
+            running=false;
             Vector3 move = Vector3.zero;
             bool use = false, more = false, retry = false;
 #if ENABLE_INPUT_SYSTEM
@@ -57,6 +69,7 @@ namespace Xingzhe.Arena
             {
                 move.x = (k.dKey.isPressed ? 1 : 0) - (k.aKey.isPressed ? 1 : 0);
                 move.z = (k.wKey.isPressed ? 1 : 0) - (k.sKey.isPressed ? 1 : 0);
+                running=k.leftShiftKey.isPressed || k.rightShiftKey.isPressed;
                 use = k.eKey.wasPressedThisFrame;
                 more = k.cKey.wasPressedThisFrame;
                 retry = k.enterKey.wasPressedThisFrame;
@@ -66,6 +79,7 @@ namespace Xingzhe.Arena
             var pad = Gamepad.current;
             if (pad != null)
             {
+                running |= pad.leftStickButton.isPressed;
                 var stick = pad.leftStick.ReadValue();
                 if (stick.sqrMagnitude > .04f) move = new Vector3(stick.x,0,stick.y);
                 use |= pad.buttonSouth.wasPressedThisFrame;
@@ -77,6 +91,7 @@ namespace Xingzhe.Arena
 #elif ENABLE_LEGACY_INPUT_MANAGER
             move.x = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
             move.z = (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0);
+            running=Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             use = Input.GetKeyDown(KeyCode.E);
             more = Input.GetKeyDown(KeyCode.C);
             retry = Input.GetKeyDown(KeyCode.Return);
@@ -126,12 +141,29 @@ namespace Xingzhe.Arena
                 forward=-Vector3.forward;
             if (road==Road.Market && (journey.StreetStep==Progression.Street.Kitchen || journey.StreetStep==Progression.Street.Dinner))
             {
+                tracking=false;
                 View.position=new Vector3(130,6.7f,-2.2f);
                 View.LookAt(new Vector3(130,.7f,4));
                 return;
             }
-            View.position = Hero.position - forward*4 + right*.65f + Vector3.up*2.7f;
-            View.forward = forward - Vector3.up*.29f;
+            bool fight=road==Road.Duel || (road==Road.Off && Tiger.gameObject.activeSelf);
+            if(fight)
+            {
+                tracking=false;
+                View.position=Hero.position-forward*4+right*.65f+Vector3.up*2.7f;
+                View.forward=forward-Vector3.up*.29f;
+                return;
+            }
+            right=new Vector3(forward.z,0,-forward.x);
+            bool atDoor=road==Road.Market && journey.StreetStep==Progression.Street.Door;
+            float distance=carrying ? 3.65f : 3.12f;
+            var target=Hero.position-forward*distance+right*(atDoor ? 1.25f : .68f)+Vector3.up*1.82f;
+            if(Hero.position.x>90 && Hero.position.z>39) target.x=Mathf.Clamp(target.x,98.65f,101.35f);
+            var look=forward-Vector3.up*.117f-right*(atDoor ? .78f : .025f);
+            float mix=tracking && (View.position-target).sqrMagnitude<9 ? 1-Mathf.Exp(-14*Time.deltaTime) : 1;
+            View.position=Vector3.Lerp(View.position,target,mix);
+            View.rotation=Quaternion.Slerp(View.rotation,Quaternion.LookRotation(look),mix);
+            tracking=true;
         }
 
         private bool ByBag => Vector3.Distance(Hero.position,new Vector3(-4,0,12)) < 1.6f;
@@ -263,21 +295,46 @@ namespace Xingzhe.Arena
 
         private void OnGUI()
         {
-            var style = new GUIStyle(GUI.skin.box) { font = font, fontSize = Mathf.Clamp(Screen.width/50,13,22),
-                alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            int height = road == Road.Off ? 106 : 155;
-            string prompt = road == Road.Off ? Prompt() : RoadPrompt();
-            if (road == Road.Off && journey.TigerClear && run.Stage == ChapterStage.Forest)
-                prompt += "    Enter / Start 继续阳谷县";
-            GUI.Box(new Rect(8,Screen.height-height,Screen.width-16,height-8),prompt,style);
-            if (road != Road.Off)
+            string prompt=road==Road.Off ? Prompt() : RoadPrompt();
+            if(road==Road.Off && journey.TigerClear && run.Stage==ChapterStage.Forest)
+                prompt+="    Enter / Start 继续阳谷县";
+            int size=Mathf.Clamp(Screen.height/39,14,26);
+            var style=new GUIStyle(GUI.skin.label) { font=font,fontSize=size,
+                alignment=TextAnchor.MiddleCenter,wordWrap=true,richText=false };
+            var ivory=new Color(1,.95f,.82f);
+            var gold=new Color(1,.81f,.48f);
+            float width=Screen.width*.92f;
+            float bottom=Screen.height*.94f;
+            var lines=prompt.Split('\n');
+            for(int i=lines.Length-1;i>=0;i--)
             {
-                if (TownPreview || unsaved)
-                    GUI.Box(new Rect(8,8,Screen.width-16,44),TownPreview ? "阳谷县试走 · 不写入存档" : "存档失败",style);
-                return;
+                var line=lines[i];
+                bool action=line.Contains("E / A") || line.Contains("Enter / Start") || line.Contains("C / Y");
+                float height=style.CalcHeight(new GUIContent(line),width)+3;
+                bottom-=height;
+                Ink(new Rect((Screen.width-width)*.5f,bottom,width,height),line,style,action ? gold : ivory);
             }
-            if (captionTime > 0 && run.Stage != ChapterStage.Lost && run.Stage != ChapterStage.Won)
-                GUI.Box(new Rect(8,8,Screen.width-16,60),caption,style);
+            style.fontSize=Mathf.Max(12,size-3);
+            if(TownPreview || unsaved)
+            {
+                style.alignment=TextAnchor.MiddleRight;
+                Ink(new Rect(0,12,Screen.width-20,32),unsaved ? "存档失败" : "试玩 · 不存档",style,gold);
+            }
+            if(road==Road.Off && captionTime>0 && run.Stage!=ChapterStage.Lost && run.Stage!=ChapterStage.Won)
+            {
+                style.alignment=TextAnchor.MiddleCenter;
+                Ink(new Rect(16,16,Screen.width-32,64),caption,style,ivory);
+            }
+        }
+
+        static void Ink(Rect rect,string words,GUIStyle style,Color tint)
+        {
+            style.normal.textColor=new Color(.07f,.04f,.02f,.92f);
+            for(int x=-1;x<=1;x++)
+                for(int y=-1;y<=1;y++)
+                    if(x!=0 || y!=0) GUI.Label(new Rect(rect.x+x,rect.y+y,rect.width,rect.height),words,style);
+            style.normal.textColor=tint;
+            GUI.Label(rect,words,style);
         }
     }
 }

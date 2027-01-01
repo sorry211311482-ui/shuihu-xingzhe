@@ -2,11 +2,13 @@
 
 ## 阳谷县 · 一担炊饼
 
-使用下方指定的 Unity 版本。退出 Play 后重新搭建场景，旧场景缺少新增引用。三个菜单都会生成未保存场景。
+使用下方指定的 Unity 版本。退出 Play 后重新搭建场景，旧场景缺少新增引用。菜单会生成未保存场景。
+
+- **Xingzhe → Preview Zishi Street** 直接从校场通往紫石街的门下开始。按 Play 后用 WASD 行走，按住 Shift 或按住左摇杆奔跑，E / A 接担。该入口只使用临时进度。负重、室内和战斗保留单独速度。
 
 - **Xingzhe → Preview Yanggu Town** 直达城门，按 Play 开始。模拟首通，临时进度不读写正式档。
 - **Xingzhe → Build Jingyanggang Greybox Scene** 从景阳冈开局。已通关可在山林按 Enter / Start 继续。校场旧档可以按左键 / X 去南街，无须重打。
-- **Xingzhe → Inspect Yanggu FBX Layout** 仅看建模版整街，用于对照比例和方向，未接玩法。可玩版使用独立灰盒，场景搭建时载入赏银、护腕、短刀、扁担和三只碗的 FBX，缺件改用几何体。
+- **Xingzhe → Inspect Yanggu FBX Layout** 仅看建模版整街，用于对照比例和方向，未接玩法。可玩版使用重新对齐的 Street.fbx 和 WuSong.fbx，场景搭建时载入赏银、护腕、短刀、扁担和三只碗的 FBX，缺件改用几何体。
 
 ### 试走路线
 

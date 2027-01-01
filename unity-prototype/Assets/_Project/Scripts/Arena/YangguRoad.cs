@@ -10,6 +10,7 @@ namespace Xingzhe.Arena
         enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market }
         Road road;
         YangguJourney journey;
+        public Transform SparringPartner;
         Transform bundle, blade, cuff, robber, club, dropped;
         bool firstTiger, firstRoad, unsaved;
 
@@ -51,7 +52,7 @@ namespace Xingzhe.Arena
             bundle = Prop("武库箱",transform,new Vector3(101.35f,.24f,19),new Vector3(.9f,.48f,.6f),PrimitiveType.Cube);
             blade = DaoModel ?? Prop("猎刀",Hero,new Vector3(.42f,1,.84f),new Vector3(.08f,.12f,1),PrimitiveType.Cube);
             cuff = BracerModel ?? Prop("皮护腕",Hero,new Vector3(.42f,1,.12f),new Vector3(.3f,.3f,.2f),PrimitiveType.Cube);
-            robber = Prop("差役",transform,Yard + new Vector3(0,1,2),new Vector3(.9f,1,.9f),PrimitiveType.Capsule);
+            robber = SparringPartner ?? Prop("差役",transform,Yard + new Vector3(0,1,2),new Vector3(.9f,1,.9f),PrimitiveType.Capsule);
             club = Prop("棍",robber,new Vector3(.5f,.25f,-.4f),new Vector3(.1f,.9f,.1f),PrimitiveType.Cylinder);
             dropped = Prop("白蜡杆哨棒",transform,Vector3.zero,new Vector3(.075f,.93f,.075f),PrimitiveType.Cylinder);
             dropped.localRotation = Quaternion.Euler(0,0,90);

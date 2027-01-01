@@ -30,8 +30,13 @@ namespace Xingzhe.Editor
             EditorSceneManager.MarkSceneDirty(scene);
         }
 
+        [MenuItem("Xingzhe/Preview Zishi Street")]
+        public static void PreviewStreet() => PreviewTownScene(true);
+
         [MenuItem("Xingzhe/Preview Yanggu Town")]
-        public static void PreviewTown()
+        public static void PreviewTown() => PreviewTownScene(false);
+
+        static void PreviewTownScene(bool street)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode ||
                 !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -39,6 +44,7 @@ namespace Xingzhe.Editor
             var builder=new JingyanggangSceneBuilder();
             builder.Assemble();
             builder.townDriver.TownPreview=true;
+            builder.townDriver.StreetPreview=street;
             builder.townDriver.Hero.position=new Vector3(100,0,0);
             builder.townDriver.View.position=new Vector3(100.6f,2.6f,-4);
             EditorSceneManager.MarkSceneDirty(scene);
@@ -66,11 +72,73 @@ namespace Xingzhe.Editor
                 Block("窗棂",gold,x-side*2.14f,1.85f,z+i*.28f,.08f,.84f,.06f);
         }
 
+        static void Dress(Transform root)
+        {
+            var cache=new System.Collections.Generic.Dictionary<Material,Material>();
+            foreach(var r in root.GetComponentsInChildren<Renderer>())
+            {
+                var slots=r.sharedMaterials;
+                for(int i=0;i<slots.Length;i++)
+                {
+                    var src=slots[i];
+                    if(!src) continue;
+                    if(!cache.TryGetValue(src,out var m))
+                    {
+                        m=new Material(src);
+                        string key=src.name.Replace("wu_","");
+                        string path="Assets/_Project/Models/Yanggu/Cloth/";
+                        var tex=AssetDatabase.LoadAssetAtPath<Texture2D>(path+src.name+"_BaseColor.jpg")
+                            ?? AssetDatabase.LoadAssetAtPath<Texture2D>(path+key+"_BaseColor.jpg");
+                        if(tex) m.mainTexture=tex;
+                        if(m.HasProperty("_Glossiness"))m.SetFloat("_Glossiness",.13f);
+                        if(m.HasProperty("_Smoothness"))m.SetFloat("_Smoothness",.13f);
+                        cache.Add(src,m);
+                    }
+                    slots[i]=m;
+                }
+                r.sharedMaterials=slots;
+            }
+        }
+
         void Person(string name,float x,float z,Color coat,float height=1.7f)
         {
-            Part(town,name,coat,x,height*.4f,z,.61f,height*.4f,.52f,PrimitiveType.Capsule);
-            Part(town,"头",lime,x,height*.89f,z,.4f,.42f,.4f,PrimitiveType.Sphere);
-            Block("巾",ink,x,height,z,.42f,.13f,.45f);
+            var body=new GameObject(name).transform;
+            body.SetParent(town,false);
+            body.localPosition=new Vector3(x,0,z);
+            body.localRotation=Quaternion.Euler(0,x>0?-108:115,0);
+            Citizen(body,coat,height);
+        }
+
+        void Citizen(Transform body,Color coat,float height)
+        {
+            var skin=new Color(.65f,.4f,.25f);
+            var root=new GameObject("布衫").transform;
+            root.SetParent(body,false);
+            root.localScale=new Vector3(.98f,height/1.8f,.98f);
+            Part(root,"袍",coat,0,.69f,0,.26f,.33f,.2f,PrimitiveType.Cylinder);
+            Part(root,"襟",coat,0,1.16f,0,.52f,.67f,.37f,PrimitiveType.Sphere);
+            Part(root,"束带",timber,0,.99f,0,.27f,.055f,.21f,PrimitiveType.Cylinder);
+            Part(root,"面",skin,0,1.55f,.03f,.29f,.37f,.29f,PrimitiveType.Sphere);
+            Part(root,"发",ink,0,1.61f,-.034f,.32f,.34f,.29f,PrimitiveType.Sphere);
+            Part(root,"髻",ink,0,1.78f,-.04f,.16f,.15f,.14f,PrimitiveType.Sphere);
+            Part(root,"巾",timber,0,1.66f,0,.17f,.04f,.17f,PrimitiveType.Cylinder);
+            if(body.name=="街坊" && body.localPosition.z<54 && body.localPosition.z>45)
+            {
+                Part(root,"斗笠",gold,0,1.74f,0,.76f,.079f,.76f,PrimitiveType.Sphere);
+                Part(root,"笠顶",timber,0,1.77f,0,.43f,.21f,.43f,PrimitiveType.Sphere);
+            }
+            Part(root,"嘴",timber,0,1.48f,.165f,.076f,.014f,.013f);
+            Part(root,"鼻",skin,0,1.54f,.17f,.05f,.085f,.05f,PrimitiveType.Sphere);
+            foreach(int side in new[]{-1,1})
+            {
+                Part(root,"眼",ink,side*.054f,1.56f,.164f,.031f,.02f,.021f,PrimitiveType.Sphere);
+                Part(root,"眉",ink,side*.059f,1.59f,.16f,.066f,.015f,.017f);
+                Part(root,"领",lime,side*.08f,1.31f,.14f,.04f,.31f,.045f).localRotation=Quaternion.Euler(0,0,-side*34);
+                Part(root,"袖",coat,side*.235f,1.15f,.083f,.21f,.53f,.25f,PrimitiveType.Sphere).localRotation=Quaternion.Euler(-22,0,side*10);
+                Part(root,"手",skin,side*.25f,.92f,.16f,.12f,.17f,.13f,PrimitiveType.Sphere);
+                Part(root,"裤",ink,side*.101f,.26f,0,.085f,.2f,.09f,PrimitiveType.Cylinder);
+                Part(root,"鞋",ink,side*.101f,.07f,.05f,.17f,.14f,.32f,PrimitiveType.Sphere);
+            }
         }
 
         Transform Asset(string id,Transform parent,Vector3 local)
@@ -82,41 +150,46 @@ namespace Xingzhe.Editor
             return instance.transform;
         }
 
+        void Inscription(string text,float x,float y,float z,float size)
+        {
+            var label=new GameObject(text).AddComponent<TextMesh>();
+            label.transform.SetParent(town,false);
+            label.transform.localPosition=new Vector3(x,y,z);
+            label.anchor=TextAnchor.MiddleCenter;
+            label.alignment=TextAlignment.Center;
+            label.font=Font.CreateDynamicFontFromOSFont(new[]{"Songti SC","PingFang SC","Microsoft YaHei","Noto Serif CJK SC"},72);
+            label.GetComponent<MeshRenderer>().sharedMaterial=label.font.material;
+            label.fontSize=72;
+            label.characterSize=size/7.2f;
+            label.text=text;
+            label.color=new Color(1,.86f,.55f);
+        }
+
         void BuildTown(JingyanggangDriver driver)
         {
             townDriver=driver;
             town=new GameObject("阳谷县 · 南街至武家").transform;
             town.position=new Vector3(100,0,0);
-            Block("县城",brick,0,-.14f,38,48,.24f,104);
-            Block("青石路",stone,0,-.06f,38,5,.12f,92);
-            Block("校场黄土",new Color(.64f,.46f,.29f),0,0,32,18,.035f,18);
-            for(int i=0;i<2;i++)
+            var street=Asset("Street",town,new Vector3(0,-.01f,32));
+            street.name="紫石街";
+            street.localRotation=Quaternion.identity;
+            street.localScale=new Vector3(-1,1,1);
+            Dress(street);
+            Inscription("陽 谷 縣",0,3.76f,2.89f,.54f);
+            Inscription("獅 子 樓",0,2.67f,81.57f,.52f);
+            for(int j=0;j<4;j++)
             {
-                int s=i==0?-1:1;
-                Block("衙柱",vermilion,s*3,2,4,.48f,4,.48f);
-                Block("县墙",lime,s*8,1.5f,4,9.6f,3,.5f);
-                Block("檐瓦",ink,s*8,3,4,10,.3f,1);
-                Block("布告",gold,s*4.8f,1.8f,3.65f,1.4f,1.8f,.1f);
-                House(s*7,11,9,lime);
-                House(s*7,19,6,brick);
-                for(int n=0;n<6;n++)
-                {
-                    Block("校场桩",timber,s*9,1,22+n*4,.32f,2,.32f);
-                    Block("旗",n%2==0?vermilion:gold,s*9,2.55f,22+n*4,.14f,1.5f,.94f);
-                    float z=46+n*6;
-                    House(s*6,z,5.8f,n%2==0 ? lime : brick);
-                    if(n==5) continue;
-                    Block("布棚",n%2==0?vermilion:pine,s*3.4f,2.45f,z,2,.12f,3.5f)
-                        .localRotation=Quaternion.Euler(0,0,s*12);
-                    Block("摊",timber,s*3.3f,.4f,z,1.25f,.8f,3);
-                    for(int k=-2;k<=2;k++)
-                        Part(town,"炊饼",gold,s*3.1f,.91f,z+k*.5f,.36f,.08f,.36f,PrimitiveType.Cylinder);
-                    Person("街坊",s*2.94f,z+2,n%2==0 ? pine : ink);
-                }
+                float x=2.74f+.48f*(j%2);
+                float z=42+(6.8f+7.2f*j)*1.55f-.12f;
+                Inscription(new[]{"米","鞋","飯","宿"}[j],x,3.48f,z,.57f);
+                if(j!=2) Inscription(new[]{"餅","茶","武","酒"}[j],-x,3.48f,z,.57f);
             }
-            Block("衙门横梁",vermilion,0,4,4,7.8f,.56f,1);
-            Block("衙门瓦顶",ink,0,4.54f,4,9,.56f,3);
-            Block("匾",gold,0,4,3.45f,2.8f,.75f,.16f);
+            for(int i=-1;i<=1;i+=2)
+            {
+                House(i*7,11,9,lime);
+                House(i*7,19,6,brick);
+                for(int n=0;n<4;n++) Person("街坊",i*2.26f,46+n*6+i,n%2==0 ? pine : ink);
+            }
             Block("公案",timber,-2.35f,.54f,12,2.4f,1.08f,1.2f);
             Person("知县",-2.4f,13.1f,vermilion);
             Person("猎户",2.5f,10,pine);
@@ -130,11 +203,17 @@ namespace Xingzhe.Editor
                 Block("兵架",timber,2.5f+i*.32f,1.15f,20,.1f,2.3f,.1f);
             Block("架横",ink,3.15f,1.4f,20,2,.16f,.24f);
             Person("差役",2.8f,18,ink);
+            driver.SparringPartner=new GameObject("校场差役").transform;
+            driver.SparringPartner.SetParent(town,false);
+            var uniform=new GameObject("差服").transform;
+            uniform.SetParent(driver.SparringPartner,false);
+            uniform.localPosition=Vector3.down;
+            Citizen(uniform,ink,1.81f);
+            driver.SparringPartner.gameObject.SetActive(false);
             driver.Brother=new GameObject("武大").transform;
             driver.Brother.SetParent(town,false);
             driver.Brother.localPosition=new Vector3(1.55f,0,58);
-            Part(driver.Brother,"布衣",pine,0,.54f,0,.62f,.54f,.5f,PrimitiveType.Capsule);
-            Part(driver.Brother,"头巾",timber,0,1.23f,0,.42f,.44f,.4f,PrimitiveType.Sphere);
+            Citizen(driver.Brother,pine,1.42f);
             driver.Yoke=new GameObject("炊饼担").transform;
             driver.Yoke.SetParent(driver.Brother,false);
             driver.Yoke.localPosition=new Vector3(0,1,-.28f);
@@ -147,19 +226,7 @@ namespace Xingzhe.Editor
                 Part(driver.Yoke,"筐",gold,side*.94f,-.64f,0,.56f,.17f,.56f,PrimitiveType.Cylinder);
             }
             }
-            Block("茶桌",timber,-2.8f,.47f,68,1.4f,.94f,1);
-            Part(town,"茶盏",lime,-2.45f,1,68,.24f,.08f,.24f,PrimitiveType.Cylinder);
-            Block("鞋匠针线筐",pine,2.55f,.96f,64,.55f,.36f,.6f);
-            Block("狮子楼上层",vermilion,-6,5,46,4,2.4f,6);
-            Block("挑檐",ink,-6,6.32f,46,5.8f,.34f,7);
-            Block("武家",lime,0,2,76,9,4,4);
-            Block("木扉",timber,0,1.36f,73.95f,2,2.72f,.25f);
-            Block("檐",ink,0,4.05f,76,10,.44f,5.5f);
-            Block("竹帘",gold,1.8f,3.3f,73.85f,1.8f,1.25f,.1f);
-            Block("旧钉",ink,-1.08f,1.68f,73.8f,.11f,.11f,.15f);
-            Block("新钉",ink,-1.08f,1.29f,73.8f,.11f,.11f,.15f);
             BuildHouse(driver);
-            Part(town,"门灯",vermilion,-1.5f,2.45f,73.5f,.55f,.76f,.55f,PrimitiveType.Sphere);
         }
 
         void BuildHouse(JingyanggangDriver driver)

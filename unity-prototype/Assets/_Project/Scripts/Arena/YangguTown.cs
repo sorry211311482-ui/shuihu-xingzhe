@@ -21,6 +21,7 @@ namespace Xingzhe.Arena
 
         void Walk(Vector3 move,float min,float max,float speed=4)
         {
+            if(speed==4) speed=running ? 5.35f : 2.15f;
             var next=Hero.position+move*(speed*Mathf.Min(Time.deltaTime,.1f));
             float width = Inside ? .45f : carrying ? .52f : next.z>43 ? 1.25f : .95f;
             float mid = Inside ? 130 : 100;
@@ -108,7 +109,11 @@ namespace Xingzhe.Arena
                 blade.gameObject.SetActive(false);
             }
             if(step==Street.Morning) Hero.forward=-Vector3.forward;
-            if(Brother!=null) Brother.gameObject.SetActive(step<Street.Morning);
+            if(Brother!=null)
+            {
+                Brother.gameObject.SetActive(step<Street.Morning);
+                Brother.localRotation=Quaternion.Euler(0,carrying ? 0 : 180,0);
+            }
         }
 
         void NextStreet()
@@ -188,7 +193,7 @@ namespace Xingzhe.Arena
             float z=Hero.position.z;
             switch(journey.StreetStep)
             {
-                case Street.Entry: return "阳谷县 · 南街    沿青石路走向炊饼摊";
+                case Street.Entry: return "紫石街    沿青石路走向炊饼摊    Shift / 按下左摇杆 奔跑";
                 case Street.Crowd: return "街坊：打虎的武二郎来了！    武松抬手作揖。\n穿过人群，往前走。";
                 case Street.Brother: return z<56 ? "回到前方饼摊旁" :
                     "人声里有人轻轻喊了声「二郎」。\n武松：哥哥？    武大：我叫你三条街了。\nE / A 接过炊饼担";
