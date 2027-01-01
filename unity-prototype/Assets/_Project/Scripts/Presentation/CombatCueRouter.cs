@@ -49,14 +49,36 @@ namespace Xingzhe.Presentation
         private readonly List<CombatCueEvent> _events = new List<CombatCueEvent>();
         private int _sequence;
         private int _delivered;
+        private int _batchDepth;
         private bool _dispatching;
 
         public int Frame { get; private set; }
-        internal bool IsDispatching => _dispatching;
+        internal bool IsDispatching => _dispatching || _batchDepth > 0;
         public IReadOnlyList<CombatCueEvent> CurrentFrame { get; }
         public event Action<CombatCueEvent> Emitted;
+        internal event Action<CombatCueEvent> Delivered;
 
         public CombatCueRouter() => CurrentFrame = _events.AsReadOnly();
+
+        // Publish a compound action only after its costs, state and related cues have settled.
+        internal readonly struct Batch : IDisposable
+        {
+            private readonly CombatCueRouter _router;
+
+            internal Batch(CombatCueRouter router)
+            {
+                _router = router;
+                router._batchDepth++;
+            }
+
+            public void Dispose()
+            {
+                _router._batchDepth--;
+                _router.Dispatch();
+            }
+        }
+
+        internal Batch DeferDelivery() => new Batch(this);
 
         internal void BeginFrame(int frame)
         {
@@ -73,7 +95,12 @@ namespace Xingzhe.Presentation
         {
             _events.Add(new CombatCueEvent(type, Frame, ++_sequence, phase, move,
                 hitstopFrames, durationFrames, objectIndex, prop, line));
-            if (_dispatching)
+            Dispatch();
+        }
+
+        private void Dispatch()
+        {
+            if (IsDispatching || _delivered == _events.Count)
                 return;
 
             // If a subscriber triggers another cue, finish notifying all listeners of this one first.
@@ -84,6 +111,7 @@ namespace Xingzhe.Presentation
                 {
                     CombatCueEvent next = _events[_delivered++];
                     Emitted?.Invoke(next);
+                    Delivered?.Invoke(next);
                 }
             }
             finally

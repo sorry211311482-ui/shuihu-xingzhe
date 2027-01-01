@@ -34,6 +34,15 @@ namespace Xingzhe.Arena
             float scale = step / distance;
             return new ArenaPoint(X + (target.X - X) * scale, Z + (target.Z - Z) * scale);
         }
+
+        // A displacement vector, not an endpoint. The charge continues past the initial target.
+        internal ArenaPoint DirectionStep(ArenaPoint target, float distance)
+        {
+            float length = (float)Math.Sqrt(DistanceSquared(target));
+            if (length < 0.0001f)
+                return new ArenaPoint(0f, distance);
+            return new ArenaPoint((target.X - X) * distance / length, (target.Z - Z) * distance / length);
+        }
     }
 
     /// <summary>Shared XZ layout in metres. Paired objects use west = 0, east = 1.</summary>
@@ -41,6 +50,7 @@ namespace Xingzhe.Arena
     {
         public const float Width = 22f;
         public const float Depth = 18f;
+        public const float PillarRadius = 0.4f;
         public static ArenaPoint PlayerSpawn => new ArenaPoint(0f, -5f);
         public static ArenaPoint BossSpawn => new ArenaPoint(0f, 1f);
         public static ArenaPoint Vat(int index) => Pair(index, 7f, 6f);
@@ -67,6 +77,7 @@ namespace Xingzhe.Arena
     {
         private const float MeleeReach = 2f;
         private const float PillarReach = 1f;
+        internal const int LaunchFrames = 12;
         private readonly WineVat[] _vats = new WineVat[2];
         private readonly bool[] _flipped = new bool[2];
         private readonly PropDurability[] _stools = new PropDurability[2];
@@ -74,9 +85,10 @@ namespace Xingzhe.Arena
         private readonly bool _sceneDriven;
         private HitboxWindow _playerWindow;
         private HitboxWindow _bossWindow;
-        private ArenaPoint _chargeTarget;
+        private ArenaPoint _chargeStep;
+        private ArenaPoint _launchStep;
+        private int _launchRemaining;
         private bool _resolvingThrow;
-        private bool _finishing;
         internal bool ResetPending { get; private set; }
 
         public PlayerStateMachine Player { get; private set; }
@@ -96,13 +108,14 @@ namespace Xingzhe.Arena
         internal KuaihuolinEncounter(PlayerStateMachine player, JiangMenshenStateMachine boss, bool sceneDriven)
         {
             _sceneDriven = sceneDriven;
+            Cues.Delivered += OnCueDelivered;
             StartRound(player, boss);
         }
 
         /// <summary>Subscribers survive. Requests inside a cue or finish callback wait for the next fixed step.</summary>
         public void Reset()
         {
-            if (Cues.IsDispatching || _finishing)
+            if (Cues.IsDispatching)
             {
                 ResetPending = true;
                 return;
@@ -124,7 +137,9 @@ namespace Xingzhe.Arena
             Cues.BeginFrame(0);
             _playerWindow = new HitboxWindow();
             _bossWindow = new HitboxWindow();
-            _chargeTarget = KuaihuolinLayout.PlayerSpawn;
+            _chargeStep = _launchStep = default;
+            _launchRemaining = 0;
+            _resolvingThrow = false;
             SetPositions(KuaihuolinLayout.PlayerSpawn, KuaihuolinLayout.BossSpawn);
             for (int i = 0; i < 2; i++)
             {
@@ -188,6 +203,8 @@ namespace Xingzhe.Arena
         {
             if (_sceneDriven)
                 throw new InvalidOperationException("The scene drivers already advance this encounter.");
+            if (Cues.IsDispatching)
+                return false;
             if (ResetPending)
                 Reset();
             if (IsComplete)
@@ -197,39 +214,94 @@ namespace Xingzhe.Arena
             bool bossAdvanced = Boss.TickFrame(Player.WillBeBaiting, allowBossDecisions);
             if (bossAdvanced)
                 MoveBoss(allowBossDecisions);
-            bool playerAdvanced = Player.TickFrame();
+            if (IsComplete)
+                return true;
+            bool playerAdvanced = TickPlayer();
             if (IsComplete)
                 return true;
 
             if (playerAdvanced && Player.UsesMeleeHitbox)
-            {
-                PlayerAttack attack = Player.Attack;
-                _playerWindow.SetFrame(Player.SwingId, Player.StateFrame, attack.StartupFrames, attack.ActiveFrames);
-                if (_playerWindow.IsActive)
-                {
-                    BreakNearbyVats(PlayerPosition, MeleeReach);
-                    if (InReach && _playerWindow.TryHit(Boss, Player.CurrentHit, Player) && !IsComplete)
-                        Player.ConfirmHit();
-                }
-            }
+                using (Cues.DeferDelivery())
+                    ResolvePlayerSwing();
             if (!IsComplete && bossAdvanced && Boss.Attack != null && !Boss.StrikeParried)
-            {
-                _bossWindow.SetFrame(Boss.SwingId, Boss.StrikeFrame, Boss.Strike.StartupFrames, Boss.Strike.ActiveFrames);
-                if (InReach && _bossWindow.TryHit(Player, Boss.CurrentHit, Boss))
-                    Boss.ConfirmHit();
-            }
+                using (Cues.DeferDelivery())
+                    ResolveBossSwing();
             return true;
+        }
+
+        private void ResolvePlayerSwing()
+        {
+            PlayerAttack attack = Player.Attack;
+            _playerWindow.SetFrame(Player.SwingId, Player.StateFrame, attack.StartupFrames, attack.ActiveFrames);
+            if (!_playerWindow.IsActive)
+                return;
+            BreakNearbyVats(PlayerPosition, MeleeReach);
+            if (InReach && _playerWindow.TryHit(Boss, Player.CurrentHit, Player) && !IsComplete)
+                Player.ConfirmHit();
+        }
+
+        private void ResolveBossSwing()
+        {
+            _bossWindow.SetFrame(Boss.SwingId, Boss.StrikeFrame, Boss.Strike.StartupFrames, Boss.Strike.ActiveFrames);
+            if (!_bossWindow.IsActive)
+                return;
+            BreakNearbyVats(BossPosition, MeleeReach);
+            if (InReach && !IsChargeBlocked(Boss.CurrentHit) && _bossWindow.TryHit(Player, Boss.CurrentHit, Boss))
+                Boss.ConfirmHit();
+        }
+
+        internal bool TickPlayer()
+        {
+            // TryExecute raises boss events synchronously, before the player's drunk cost is paid.
+            using (Cues.DeferDelivery())
+                return Player.TickFrame();
         }
 
         private bool InReach => BossPosition.DistanceSquared(PlayerPosition) <= MeleeReach * MeleeReach;
 
+        // The front of a charge hitbox can reach behind a pillar before its owner's body hits it.
+        internal bool IsChargeBlocked(DamageInfo hit)
+        {
+            if (hit.attackerId != Boss.TargetId || Boss.Attack?.Move != BossMove.Charge)
+                return false;
+            float lengthSquared = BossPosition.DistanceSquared(PlayerPosition);
+            if (lengthSquared <= 0f)
+                return false;
+            float dx = PlayerPosition.X - BossPosition.X;
+            float dz = PlayerPosition.Z - BossPosition.Z;
+            for (int i = 0; i < 2; i++)
+            {
+                ArenaPoint pillar = KuaihuolinLayout.Pillar(i);
+                float t = ((pillar.X - BossPosition.X) * dx + (pillar.Z - BossPosition.Z) * dz) / lengthSquared;
+                if (t <= 0f || t >= 1f)
+                    continue;
+                var nearest = new ArenaPoint(BossPosition.X + dx * t, BossPosition.Z + dz * t);
+                if (pillar.DistanceSquared(nearest) <= KuaihuolinLayout.PillarRadius * KuaihuolinLayout.PillarRadius)
+                    return true;
+            }
+            return false;
+        }
+
+        private void DisplaceBoss(ArenaPoint step)
+        {
+            const float x = KuaihuolinLayout.Width * 0.5f;
+            const float z = KuaihuolinLayout.Depth * 0.5f;
+            SetPositions(PlayerPosition, new ArenaPoint(
+                Math.Max(-x, Math.Min(x, BossPosition.X + step.X)),
+                Math.Max(-z, Math.Min(z, BossPosition.Z + step.Z))));
+        }
+
         private void MoveBoss(bool chase)
         {
-            if (Boss.Attack?.Move == BossMove.Charge && Boss.IsSwingActive(Boss.SwingId))
+            if (_launchRemaining > 0)
             {
-                if (Boss.StrikeFrame == Boss.Strike.StartupFrames)
-                    _chargeTarget = PlayerPosition;
-                SetPositions(PlayerPosition, BossPosition.Approach(_chargeTarget, 12f / 60f));
+                _launchRemaining--;
+                DisplaceBoss(_launchStep);
+                BreakNearbyVats(BossPosition, 1.2f);
+            }
+            else if (Boss.Attack?.Move == BossMove.Charge && Boss.IsSwingActive(Boss.SwingId))
+            {
+                DisplaceBoss(_chargeStep);
                 for (int i = 0; i < 2; i++)
                     if (TryHitPillar(i))
                         return;
@@ -284,8 +356,11 @@ namespace Xingzhe.Arena
         {
             if (IsComplete || !Boss.TryBreakVat(_vats[index]))
                 return false;
-            Cues.Emit(CombatCueType.VatBroken, Boss.CurrentPhase, objectIndex: index);
-            Cues.Emit(CombatCueType.WineSplash, Boss.CurrentPhase, durationFrames: 720, objectIndex: index);
+            using (Cues.DeferDelivery())
+            {
+                Cues.Emit(CombatCueType.VatBroken, Boss.CurrentPhase, objectIndex: index);
+                Cues.Emit(CombatCueType.WineSplash, Boss.CurrentPhase, durationFrames: 720, objectIndex: index);
+            }
             return true;
         }
 
@@ -347,7 +422,7 @@ namespace Xingzhe.Arena
 
         private void OnHit(DamageInfo hit)
         {
-            // Death closes both hitboxes synchronously, before the usual hit-confirm callback.
+            // A lethal strike invalidates the swing before the usual hit-confirm callback.
             if (Boss.Hp <= 0f && hit.attackerId == Player.TargetId)
                 Player.ConfirmHit();
 
@@ -357,7 +432,14 @@ namespace Xingzhe.Arena
                 case HitKind.Parry: type = CombatCueType.Parry; break;
                 case HitKind.FeintCounter: type = CombatCueType.FeintCounter; break;
                 case HitKind.FirstKick: type = CombatCueType.FirstKick; break;
-                case HitKind.Launch: type = CombatCueType.SecondKick; break;
+                case HitKind.Launch:
+                    type = CombatCueType.SecondKick;
+                    if (!_sceneDriven)
+                    {
+                        _launchStep = PlayerPosition.DirectionStep(BossPosition, hit.knockbackDistance / LaunchFrames);
+                        _launchRemaining = LaunchFrames;
+                    }
+                    break;
                 default: return;
             }
             Cues.Emit(type, Boss.CurrentPhase, Boss.Attack?.Move ?? BossMove.None,
@@ -366,6 +448,8 @@ namespace Xingzhe.Arena
 
         private void OnDanger(BossMove move)
         {
+            if (move == BossMove.Charge)
+                _chargeStep = BossPosition.DirectionStep(PlayerPosition, 12f / 60f);
             Cues.Emit(CombatCueType.DangerWarning, Boss.CurrentPhase, move,
                 durationFrames: BossMoveCatalog.Get(move)[0].StartupFrames);
         }
@@ -374,6 +458,12 @@ namespace Xingzhe.Arena
             durationFrames: DrunkSystem.HiccupFrames);
 
         private void OnPhase(BossPhase phase)
+        {
+            using (Cues.DeferDelivery())
+                PlayTransition(phase);
+        }
+
+        private void PlayTransition(BossPhase phase)
         {
             Cues.Emit(CombatCueType.PhaseChanged, phase, durationFrames: JiangMenshenStateMachine.TransitionFrames);
             if (phase == BossPhase.P2)
@@ -423,15 +513,12 @@ namespace Xingzhe.Arena
             Unsubscribe();
             Cues.Emit(result == EncounterOutcome.Victory ? CombatCueType.Victory : CombatCueType.Defeat,
                 Boss.CurrentPhase);
-            _finishing = true;
-            try
-            {
-                Finished?.Invoke(result);
-            }
-            finally
-            {
-                _finishing = false;
-            }
+        }
+
+        private void OnCueDelivered(CombatCueEvent cue)
+        {
+            if (cue.Type == CombatCueType.Victory || cue.Type == CombatCueType.Defeat)
+                Finished?.Invoke(Outcome);
         }
     }
 }

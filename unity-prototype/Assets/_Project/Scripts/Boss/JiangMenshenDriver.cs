@@ -15,7 +15,6 @@ namespace Xingzhe.Boss
     {
         private const float MeleeDistance = 1.5f;
         private const float ExecutionReach = 2f;
-        private const int LaunchFrames = 12;
 
         [SerializeField] private PlayerCombatDriver _player = null;
         [SerializeField] private Collider[] _pillars = Array.Empty<Collider>();
@@ -68,6 +67,12 @@ namespace Xingzhe.Boss
             _slipDirection = 1f;
             _hitbox.ResetForRound();
             BindPlayer(_player != null && _player.isActiveAndEnabled ? _player.Machine : null);
+        }
+
+        internal void HideVat(int index)
+        {
+            if ((uint)index < _wineVats.Length && _wineVats[index] != null)
+                _wineVats[index].gameObject.SetActive(false);
         }
 
         internal void HidePickup(PropKind kind, int index)
@@ -285,8 +290,8 @@ namespace Xingzhe.Boss
                 Vector3 away = source != null ? transform.position - source.transform.position : Vector3.zero;
                 away.y = 0f;
                 Vector3 direction = away.sqrMagnitude > 0.001f ? away.normalized : transform.forward * -1f;
-                _launchStep = direction * (hit.knockbackDistance / LaunchFrames);
-                _launchRemaining = LaunchFrames;
+                _launchStep = direction * (hit.knockbackDistance / KuaihuolinEncounter.LaunchFrames);
+                _launchRemaining = KuaihuolinEncounter.LaunchFrames;
             }
             if (Machine.State == BossState.Slipping && hit.kind == HitKind.Heavy)
                 _slipDirection = -1f;
@@ -303,7 +308,7 @@ namespace Xingzhe.Boss
                     Machine.Suspicion, Machine.CanExecute);
         }
 
-        private sealed class VatTarget : IDamageable
+        private sealed class VatTarget : IEnvironmentTarget
         {
             private readonly Hurtbox _box;
             private readonly WineVat _vat;
@@ -326,7 +331,9 @@ namespace Xingzhe.Boss
                 if (!_box.isActiveAndEnabled || !_owner.isActiveAndEnabled ||
                     !(_owner._encounter?.TryBreakVat(_index) ?? _owner.Machine.TryBreakVat(_vat)))
                     return false;
-                _box.gameObject.SetActive(false);
+                // The encounter also accepts scripted contacts and hides the vat on its break cue.
+                if (_owner._encounter == null)
+                    _box.gameObject.SetActive(false);
                 return true;
             }
         }

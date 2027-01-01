@@ -106,7 +106,7 @@ namespace Xingzhe.Player
 
         private void FixedUpdate()
         {
-            if (_encounter?.IsComplete == true || !Machine.TickFrame())
+            if (_encounter?.IsComplete == true || !(_encounter?.TickPlayer() ?? Machine.TickFrame()))
                 return;
 
             if (!Machine.UsesMeleeHitbox)
@@ -124,8 +124,14 @@ namespace Xingzhe.Player
 
         public bool TryTakeDamage(DamageInfo hit, IDamageable attacker = null)
         {
-            if (!isActiveAndEnabled || _encounter?.IsComplete == true || !Machine.TryTakeDamage(hit, attacker))
+            if (!isActiveAndEnabled || _encounter?.IsComplete == true ||
+                _encounter?.IsChargeBlocked(hit) == true || !Machine.TryTakeDamage(hit, attacker))
                 return false;
+
+            // Death invalidates the boss's swing before the hitbox can send its normal confirmation.
+            if (_encounter?.Outcome == EncounterOutcome.Defeat && attacker?.TargetId == _encounter.Boss.TargetId &&
+                hit.attackerId == _encounter.Boss.TargetId)
+                _encounter.Boss.ConfirmHit();
 
             if (!Machine.UsesMeleeHitbox)
                 _hitbox.Close();

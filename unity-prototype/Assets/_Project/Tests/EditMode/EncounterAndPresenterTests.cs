@@ -418,6 +418,168 @@ namespace Xingzhe.Tests.EditMode
         }
 
         [Test]
+        public void ParrySubscriberCanReadThePostureBreakOnTheContactFrame()
+        {
+            FaceOff();
+            _arena.Boss.TryTakeDamage(new DamageInfo(0, 74));
+            Assert.That(_arena.Boss.TryStartAttack(BossMove.StraightPunch), Is.True);
+            HudViewState atParry = default;
+            _arena.Cues.Emitted += cue =>
+            {
+                if (cue.Type == CombatCueType.Parry)
+                    atParry = CombatHudPresenter.Present(CombatHudPresenter.Capture(_arena.Player, _arena.Boss));
+            };
+            Step(17);
+            Press(PlayerCommand.Guard);
+            Assert.That(atParry.BossPosture, Is.EqualTo(100));
+            Assert.That(atParry.CanExecute, Is.True);
+        }
+
+        [Test]
+        public void KickSubscribersSeeBothFrozenClocksAndResetClearsPendingLaunch()
+        {
+            FaceOff();
+            var clocks = new List<int>();
+            _arena.Cues.Emitted += cue =>
+            {
+                clocks.Add(_arena.Player.Hitstop.RemainingFrames);
+                clocks.Add(_arena.Boss.Hitstop.RemainingFrames);
+            };
+            _arena.Player.Courage.Add(200);
+            Press(PlayerCommand.Finisher);
+            Step(20);
+            Assert.That(clocks, Is.EqualTo(new[] { 4, 4, 10, 10 }));
+            _arena.Reset();
+            Step(12);
+            Assert.That(_arena.BossPosition, Is.EqualTo(KuaihuolinLayout.BossSpawn));
+            Assert.That(_arena.Boss.Hitstop.IsFrozen, Is.False);
+        }
+
+        [Test]
+        public void ExecutionAndVictoryObserversSeeThePaidDrunkCost()
+        {
+            _arena.Boss.TryTakeDamage(new DamageInfo(850));
+            Step(JiangMenshenStateMachine.TransitionFrames);
+            _arena.Boss.TryTakeDamage(new DamageInfo(0, 100));
+            _arena.Player.AddDrunk(40);
+            var readings = new List<float>();
+            _arena.Cues.Emitted += cue => readings.Add(_arena.Player.Drunk);
+            _arena.Finished += outcome => readings.Add(_arena.Player.Drunk);
+            Press(PlayerCommand.Finisher);
+            Step(8);
+            Assert.That(readings, Is.EqualTo(new[] { 15f, 15f, 15f }));
+        }
+
+        [Test]
+        public void NestedVictoryWaitsForBothVatCuesAndPrecedesFinished()
+        {
+            var order = new List<string>();
+            _arena.Cues.Emitted += cue =>
+            {
+                if (cue.Type == CombatCueType.VatBroken)
+                    _arena.Boss.TryTakeDamage(new DamageInfo(1200));
+            };
+            _arena.Cues.Emitted += cue => order.Add(cue.Type.ToString());
+            _arena.Finished += outcome => order.Add("Finished");
+            Assert.That(_arena.TryBreakVat(1), Is.True);
+            Assert.That(order, Is.EqualTo(new[] { "VatBroken", "WineSplash", "Victory", "Finished" }));
+        }
+
+        [Test]
+        public void ChargeCannotReachThroughThePillarOneStepBeforeBodyContact()
+        {
+            PhaseTwo();
+            _arena.SetPositions(new ArenaPoint(4.5f, -2.33f), new ArenaPoint(4.5f, -0.16f));
+            Assert.That(_arena.Boss.TryStartAttack(BossMove.Charge), Is.True);
+            Step(32);
+            Assert.That(_arena.Player.Hp, Is.EqualTo(100));
+            Step(1);
+            Assert.That(_arena.Boss.State, Is.EqualTo(BossState.PillarStun));
+            Assert.That(_arena.Player.Hp, Is.EqualTo(100));
+        }
+
+        [Test]
+        public void DefeatSubscribersSeeTheLethalPunchFreezeOnBothSides()
+        {
+            FaceOff();
+            _arena.Player.TryTakeDamage(new DamageInfo(90));
+            Step(30);
+            var clocks = new List<int>();
+            _arena.Finished += outcome =>
+            {
+                clocks.Add(_arena.Player.Hitstop.RemainingFrames);
+                clocks.Add(_arena.Boss.Hitstop.RemainingFrames);
+            };
+            Assert.That(_arena.Boss.TryStartAttack(BossMove.StraightPunch), Is.True);
+            Step(18);
+            Assert.That(_arena.Outcome, Is.EqualTo(EncounterOutcome.Defeat));
+            Assert.That(clocks, Is.EqualTo(new[] { 4, 4 }));
+        }
+
+        [Test]
+        public void SimultaneousLethalContactsResolvePlayerFirstAndCloseTheOtherSwing()
+        {
+            _arena.Boss.TryTakeDamage(new DamageInfo(1182));
+            Step(JiangMenshenStateMachine.TransitionFrames);
+            _arena.Player.TryTakeDamage(new DamageInfo(90));
+            Step(30);
+            FaceOff();
+            Assert.That(_arena.Boss.TryStartAttack(BossMove.StraightPunch), Is.True);
+            Step(10);
+            Press(PlayerCommand.Light);
+            Step(7);
+            Assert.That(_arena.Outcome, Is.EqualTo(EncounterOutcome.Victory));
+            Assert.That(_arena.Player.Hp, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void SidesteppingDuringChargeWarningLeavesThePillarOnTheOriginalLine()
+        {
+            PhaseTwo();
+            ArenaPoint pillar = KuaihuolinLayout.Pillar(1);
+            var boss = new ArenaPoint(pillar.X, pillar.Z + 3f);
+            _arena.SetPositions(new ArenaPoint(pillar.X, pillar.Z + 1.5f), boss);
+            Assert.That(_arena.Boss.TryStartAttack(BossMove.Charge), Is.True);
+            Step(12);
+            _arena.SetPositions(new ArenaPoint(pillar.X - 5f, pillar.Z), boss);
+            Step(32);
+            Assert.That(_arena.Boss.State, Is.EqualTo(BossState.PillarStun));
+            Assert.That(_arena.Player.Hp, Is.EqualTo(100));
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void SecondKickLaunchesAfterHitstopAndBreaksTheVatInItsPath(int index)
+        {
+            float x = KuaihuolinLayout.Vat(index).X;
+            _arena.SetPositions(new ArenaPoint(x, 0), new ArenaPoint(x, 1));
+            _arena.Player.Courage.Add(200);
+            Press(PlayerCommand.Finisher);
+            Step(12 + 4 + 4);
+            Assert.That(_cues[1].Type, Is.EqualTo(CombatCueType.SecondKick));
+            Step(10);
+            Assert.That(_arena.BossPosition.Z, Is.EqualTo(1f));
+            Assert.That(_arena.IsVatBroken(index), Is.False);
+            Step(12);
+            Assert.That(_arena.BossPosition.Z, Is.EqualTo(6.5f).Within(0.001f));
+            Assert.That(_arena.IsVatBroken(index), Is.True);
+            Assert.That(_arena.Boss.WetZoneCount, Is.EqualTo(1));
+            Assert.That(_cues.ConvertAll(cue => cue.Type), Is.EqualTo(new[]
+                { CombatCueType.FirstKick, CombatCueType.SecondKick, CombatCueType.VatBroken, CombatCueType.WineSplash }));
+        }
+
+        [Test]
+        public void BreakingOnlyAVatDoesNotAwardACombatHit()
+        {
+            _arena.SetPositions(KuaihuolinLayout.Vat(0), KuaihuolinLayout.BossSpawn);
+            Press(PlayerCommand.Light);
+            Step(7);
+            Assert.That(_arena.IsVatBroken(0), Is.True);
+            Assert.That(_arena.Player.Courage.Current, Is.Zero);
+            Assert.That(_arena.Player.Hitstop.IsFrozen, Is.False);
+        }
+
+        [Test]
         public void VictorySubscriberSeesCourageAndHitstopOfTheKillingBlow()
         {
             _arena.Boss.TryTakeDamage(new DamageInfo(1182));

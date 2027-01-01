@@ -53,8 +53,9 @@ namespace Xingzhe.Editor
             for (int i = 0; i < 2; i++)
             {
                 string suffix = (i + 1).ToString();
+                const float diameter = KuaihuolinLayout.PillarRadius * 2f;
                 pillars[i] = Part(arena, "立柱 " + suffix, PrimitiveType.Cylinder,
-                    At(KuaihuolinLayout.Pillar(i), 1.8f), new Vector3(0.8f, 3.6f, 0.8f), Red, true)
+                    At(KuaihuolinLayout.Pillar(i), 1.8f), new Vector3(diameter, 3.6f, diameter), Red, true)
                     .GetComponent<Collider>();
 
                 GameObject vat = Part(arena, i == 0 ? "大酒缸 A" : "大酒缸 B", PrimitiveType.Cylinder,

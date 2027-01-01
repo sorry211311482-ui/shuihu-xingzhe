@@ -20,12 +20,16 @@ namespace Xingzhe.Arena
         private JiangMenshenDriver _boss;
         private PlayerCombatDriver _player;
         private CharacterController _motor;
+        private HitboxController _playerBox;
+        private HitboxController _bossBox;
         private float _strafe;
         private float _forward;
         private bool _restart;
 
         public KuaihuolinEncounter Encounter { get; private set; }
-        public HudViewState Hud => CombatHudPresenter.Present(_player.Snapshot, _drunkSwayEnabled, _reducedMotion);
+        // A cue or RoundReset can arrive before LateUpdate publishes the dirty snapshot.
+        public HudViewState Hud => CombatHudPresenter.Present(
+            CombatHudPresenter.Capture(Encounter.Player, Encounter.Boss), _drunkSwayEnabled, _reducedMotion);
         public event Action<HudViewState> HudChanged;
 
         private void Start()
@@ -35,6 +39,9 @@ namespace Xingzhe.Arena
             if (_player == null)
                 throw new InvalidOperationException("Assign the player on JiangMenshenDriver.");
             _motor = _player.GetComponent<CharacterController>();
+            _playerBox = _player.GetComponent<HitboxController>();
+            _bossBox = _boss.GetComponent<HitboxController>();
+            _playerBox.ResolveDuel = _bossBox.ResolveDuel = ResolveDuel;
             Encounter = new KuaihuolinEncounter(_player.Machine, _boss.Machine, sceneDriven: true);
             Encounter.Cues.Emitted += ApplyCue;
             Encounter.RoundReset += BindRound;
@@ -51,6 +58,8 @@ namespace Xingzhe.Arena
             Encounter.RoundReset -= BindRound;
             Encounter.Finished -= CloseHitboxes;
             Encounter.Unsubscribe();
+            if (_playerBox != null) _playerBox.ResolveDuel = null;
+            if (_bossBox != null) _bossBox.ResolveDuel = null;
             if (_player != null)
                 _player.SnapshotChanged -= PublishHud;
         }
@@ -77,10 +86,22 @@ namespace Xingzhe.Arena
             if (enabled) motor.enabled = true;
         }
 
+        private void ResolveDuel()
+        {
+            // Both hitboxes run at +100 in unspecified order. The first callback drains both once.
+            using (Encounter.Cues.DeferDelivery())
+                _playerBox.ResolvePending();
+            if (!Encounter.IsComplete)
+            {
+                using (Encounter.Cues.DeferDelivery())
+                    _bossBox.ResolvePending();
+            }
+        }
+
         private void CloseHitboxes(EncounterOutcome outcome)
         {
-            _player.GetComponent<HitboxController>().Close();
-            _boss.GetComponent<HitboxController>().Close();
+            _playerBox.Close();
+            _bossBox.Close();
         }
 
         private void ApplyCue(CombatCueEvent cue)
@@ -88,6 +109,8 @@ namespace Xingzhe.Arena
             int index = cue.ObjectIndex;
             if (index < 0)
                 return;
+            if (cue.Type == CombatCueType.VatBroken)
+                _boss.HideVat(index);
             if (cue.Type == CombatCueType.TableFlipped && index < _tables.Length && _tables[index] != null)
                 _tables[index].gameObject.SetActive(false);
             if ((cue.Type == CombatCueType.PropPickedUp || cue.Type == CombatCueType.JarSmashed) && cue.Prop.HasValue)
@@ -101,8 +124,8 @@ namespace Xingzhe.Arena
         {
             _drunkSwayEnabled = drunkSwayEnabled;
             _reducedMotion = reducedMotion;
-            if (_player != null)
-                PublishHud(_player.Snapshot);
+            if (Encounter != null)
+                HudChanged?.Invoke(Hud);
         }
 
         public void SetMovement(float strafe, float forward)
