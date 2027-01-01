@@ -34,7 +34,7 @@ namespace Xingzhe.Boss
 
         public JiangMenshenStateMachine Machine { get; private set; }
         internal PlayerCombatDriver PlayerDriver => _player;
-        public int TargetId => GetInstanceID();
+        public int TargetId { get; } = CombatTargetIds.Allocate();
 
         private void Awake()
         {
@@ -143,7 +143,7 @@ namespace Xingzhe.Boss
 
         private void FixedUpdate()
         {
-            if (_encounter?.IsComplete == true)
+            if (_encounter?.IsComplete == true || _encounter?.OpeningFrame == true)
                 return;
             BindPlayer(_player != null && _player.isActiveAndEnabled ? _player.Machine : null);
             bool hasTarget = _boundPlayer != null && _boundPlayer.Hp > 0f;
@@ -279,7 +279,7 @@ namespace Xingzhe.Boss
 
         public bool TryTakeDamage(DamageInfo hit, IDamageable attacker = null)
         {
-            if (!isActiveAndEnabled || _encounter?.IsComplete == true)
+            if (!isActiveAndEnabled || _encounter?.IsComplete == true || _encounter?.OpeningFrame == true)
                 return false;
             SyncPosition();
             if (!Machine.TryTakeDamage(hit, attacker))
@@ -302,6 +302,13 @@ namespace Xingzhe.Boss
 
         private void LateUpdate()
         {
+            if (_player != null && _encounter?.Opening != null && _encounter.Opening.Stage != OpeningStage.Boss)
+            {
+                CombatSnapshot opening = _encounter.Opening.Capture();
+                _player.SetBossStatus(opening.bossName, opening.bossHp, opening.bossPosture, 0, false,
+                    opening.bossPostureMax, canExecute: opening.canExecute, maxHp: opening.bossMaxHp);
+                return;
+            }
             if (_player != null)
                 _player.SetBossStatus("快活林 · 蒋忠（蒋门神）", Machine.Hp, Machine.Posture,
                     (int)Machine.CurrentPhase, Machine.UnblockableWarning, Machine.MaxPosture,
@@ -315,7 +322,7 @@ namespace Xingzhe.Boss
             private readonly JiangMenshenDriver _owner;
             private readonly int _index;
 
-            public int TargetId => _box.GetInstanceID();
+            public int TargetId { get; } = CombatTargetIds.Allocate();
 
             public VatTarget(Hurtbox box, JiangMenshenDriver owner, int index)
             {

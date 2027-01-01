@@ -2,6 +2,7 @@ using System;
 using UnityEngine;
 using Xingzhe.Arena;
 using Xingzhe.Combat;
+using Xingzhe.Weapons;
 
 namespace Xingzhe.Player
 {
@@ -14,6 +15,7 @@ namespace Xingzhe.Player
         private bool _snapshotDirty = true;
         private string _bossName;
         private float _bossHp;
+        private float _bossMaxHp = 1200f;
         private float _bossPosture;
         private int _bossPhase;
         private bool _unblockableWarning;
@@ -23,7 +25,7 @@ namespace Xingzhe.Player
         private KuaihuolinEncounter _encounter;
 
         public PlayerStateMachine Machine { get; private set; }
-        public int TargetId => GetInstanceID();
+        public int TargetId { get; } = CombatTargetIds.Allocate();
         public CombatSnapshot Snapshot { get; private set; }
         public event Action<CombatSnapshot> SnapshotChanged;
 
@@ -75,8 +77,28 @@ namespace Xingzhe.Player
 
         public void Press(PlayerCommand command)
         {
-            if (_encounter?.IsComplete != true)
-                Machine.Press(command);
+            if (_encounter?.IsComplete == true)
+                return;
+            if (_encounter?.Opening?.InShops == true)
+            {
+                if (command == PlayerCommand.Drink) _encounter.Opening.TryDrinkBowl();
+                if (command == PlayerCommand.Interact) _encounter.Opening.StartWarmup();
+                return;
+            }
+            Machine.Press(command);
+        }
+
+        private void SelectWeapon(bool staff, bool blade, bool toggle)
+        {
+            if (_encounter?.Opening == null || _encounter.IsComplete)
+                return;
+            if (_encounter.Opening.InShops)
+            {
+                if (staff || blade)
+                    _encounter.Opening.SelectWeapon(staff ? WeaponStyle.Staff : WeaponStyle.Blade);
+            }
+            else if (toggle)
+                Machine.TrySwitchWeapon();
         }
         public void Release(PlayerCommand command) => Machine.Release(command);
         public bool IsSwingActive(int swingId) => isActiveAndEnabled && _encounter?.IsComplete != true &&
@@ -92,6 +114,8 @@ namespace Xingzhe.Player
                 return;
 
 #if ENABLE_LEGACY_INPUT_MANAGER
+            SelectWeapon(Input.GetKeyDown(KeyCode.Alpha2), Input.GetKeyDown(KeyCode.Alpha3),
+                Input.GetKeyDown(KeyCode.Tab));
             if (Input.GetMouseButtonDown(0)) Press(PlayerCommand.Light);
             if (Input.GetMouseButtonDown(1)) Press(PlayerCommand.Heavy);
             if (Input.GetKeyDown(KeyCode.F)) Press(PlayerCommand.Guard);
@@ -111,6 +135,8 @@ namespace Xingzhe.Player
                 Press(PlayerCommand.Finisher);
             if (keys == null)
                 return;
+            SelectWeapon(keys.digit2Key.wasPressedThisFrame, keys.digit3Key.wasPressedThisFrame,
+                keys.tabKey.wasPressedThisFrame);
             if (keys.fKey.wasPressedThisFrame) Press(PlayerCommand.Guard);
             if (keys.fKey.wasReleasedThisFrame) Release(PlayerCommand.Guard);
             if (keys.spaceKey.wasPressedThisFrame) Press(PlayerCommand.Dodge);
@@ -124,7 +150,8 @@ namespace Xingzhe.Player
 
         private void FixedUpdate()
         {
-            if (_encounter?.IsComplete == true || !(_encounter?.TickPlayer() ?? Machine.TickFrame()))
+            if (_encounter?.IsComplete == true || _encounter?.OpeningFrame == true ||
+                !(_encounter?.TickPlayer() ?? Machine.TickFrame()))
                 return;
 
             if (!Machine.UsesMeleeHitbox)
@@ -157,9 +184,9 @@ namespace Xingzhe.Player
         }
 
         public void SetBossStatus(string bossName, float hp, float posture, int phase, bool unblockableWarning,
-            float postureMax = 0f, float suspicion = 0f, bool? canExecute = null)
+            float postureMax = 0f, float suspicion = 0f, bool? canExecute = null, float maxHp = 1200f)
         {
-            _snapshotDirty |= bossName != _bossName || hp != _bossHp || posture != _bossPosture ||
+            _snapshotDirty |= bossName != _bossName || hp != _bossHp || maxHp != _bossMaxHp || posture != _bossPosture ||
                               phase != _bossPhase || unblockableWarning != _unblockableWarning ||
                               postureMax != _bossPostureMax || suspicion != _suspicion || canExecute != _canExecute;
             _bossPostureMax = postureMax;
@@ -167,6 +194,7 @@ namespace Xingzhe.Player
             _canExecute = canExecute;
             _bossName = bossName;
             _bossHp = hp;
+            _bossMaxHp = maxHp;
             _bossPosture = posture;
             _bossPhase = phase;
             _unblockableWarning = unblockableWarning;
@@ -183,7 +211,7 @@ namespace Xingzhe.Player
                 return;
 
             Snapshot = CombatSnapshot.FromPlayer(Machine, _bossName, _bossHp, _bossPosture, _bossPhase,
-                _unblockableWarning, bossPostureMax: _bossPostureMax, suspicion: _suspicion, canExecute: _canExecute);
+                _unblockableWarning, _bossMaxHp, _bossPostureMax, _suspicion, _canExecute);
             _snapshotDirty = false;
             SnapshotChanged?.Invoke(Snapshot);
         }

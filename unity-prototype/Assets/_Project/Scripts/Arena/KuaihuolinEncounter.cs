@@ -4,6 +4,7 @@ using Xingzhe.Combat;
 using Xingzhe.Environment;
 using Xingzhe.Player;
 using Xingzhe.Presentation;
+using Xingzhe.Progression;
 
 namespace Xingzhe.Arena
 {
@@ -83,6 +84,7 @@ namespace Xingzhe.Arena
         private readonly PropDurability[] _stools = new PropDurability[2];
         private readonly PropDurability[] _jars = new PropDurability[2];
         private readonly bool _sceneDriven;
+        private readonly PlayerSaveData _save;
         private HitboxWindow _playerWindow;
         private HitboxWindow _bossWindow;
         private ArenaPoint _chargeStep;
@@ -96,6 +98,12 @@ namespace Xingzhe.Arena
         public ArenaPoint PlayerPosition { get; private set; }
         public ArenaPoint BossPosition { get; private set; }
         public CombatCueRouter Cues { get; } = new CombatCueRouter();
+        public CombatRating Rating { get; private set; }
+        public WusanguowangOpening Opening { get; private set; }
+        public bool InOpening => Opening?.Active == true;
+        internal bool OpeningFrame { get; private set; }
+        public ArenaPoint StoolDrop { get; private set; }
+        public bool HasDroppedStool { get; private set; }
         public int Frame => Cues.Frame;
         public EncounterOutcome Outcome { get; private set; }
         public bool IsComplete => Outcome != EncounterOutcome.Fighting;
@@ -105,9 +113,14 @@ namespace Xingzhe.Arena
 
         public KuaihuolinEncounter() : this(new PlayerStateMachine(), new JiangMenshenStateMachine(), false) { }
 
-        internal KuaihuolinEncounter(PlayerStateMachine player, JiangMenshenStateMachine boss, bool sceneDriven)
+        public KuaihuolinEncounter(PlayerSaveData save) : this(new PlayerStateMachine(),
+            new JiangMenshenStateMachine(), false, save ?? throw new ArgumentNullException(nameof(save))) { }
+
+        internal KuaihuolinEncounter(PlayerStateMachine player, JiangMenshenStateMachine boss, bool sceneDriven,
+            PlayerSaveData save = null)
         {
             _sceneDriven = sceneDriven;
+            _save = save;
             Cues.Delivered += OnCueDelivered;
             StartRound(player, boss);
         }
@@ -134,6 +147,10 @@ namespace Xingzhe.Arena
             Boss = boss;
             Outcome = EncounterOutcome.Fighting;
             FinalExecution = false;
+            Rating = new CombatRating();
+            HasDroppedStool = false;
+            StoolDrop = default;
+            OpeningFrame = _save != null;
             Cues.BeginFrame(0);
             _playerWindow = new HitboxWindow();
             _bossWindow = new HitboxWindow();
@@ -166,10 +183,19 @@ namespace Xingzhe.Arena
             Boss.PhaseChanged += OnPhase;
             Boss.Executed += OnExecution;
             Boss.Died += OnVictory;
+            if (_save != null)
+            {
+                Player.FillGourd(_save.Gourd);
+                Player.Practiced += _save.Mastery.Gain;
+                Opening = new WusanguowangOpening(this);
+            }
         }
 
         internal void Unsubscribe()
         {
+            Opening?.Detach();
+            if (_save != null)
+                Player.Practiced -= _save.Mastery.Gain;
             Player.ExecutionTarget = null;
             Player.ExecutionApproach -= ApproachForExecution;
             Player.PickupRequested -= PickUpNearest;
@@ -196,6 +222,20 @@ namespace Xingzhe.Arena
                 return;
             SetPositions(player, boss);
             Cues.BeginFrame(Frame + 1);
+            Rating.BeginFrame(Frame);
+            // Snapshot ownership before resolving the last guard. The duel starts next frame.
+            OpeningFrame = InOpening;
+            if (OpeningFrame)
+                Opening.TickFrame();
+        }
+
+        internal void EnterCourtyard(ArenaPoint stool)
+        {
+            StoolDrop = stool;
+            HasDroppedStool = true;
+            Player.FillGourd(_save.Gourd);
+            if (!_sceneDriven)
+                Player.ExecutionTarget = Boss;
         }
 
         /// <summary>Advance one fixed step. Disable decisions to script moves through Boss.TryStartAttack.</summary>
@@ -211,6 +251,8 @@ namespace Xingzhe.Arena
                 return false;
 
             BeginFrame(PlayerPosition, BossPosition);
+            if (OpeningFrame)
+                return true;
             bool bossAdvanced = Boss.TickFrame(Player.WillBeBaiting, allowBossDecisions);
             if (bossAdvanced)
                 MoveBoss(allowBossDecisions);
@@ -319,6 +361,8 @@ namespace Xingzhe.Arena
 
         private void ApproachForExecution(int remaining)
         {
+            if (InOpening)
+                return;
             float distance = (float)Math.Sqrt(PlayerPosition.DistanceSquared(BossPosition));
             if (distance > 1.5f)
                 PlayerPosition = PlayerPosition.Approach(BossPosition, (distance - 1.5f) / remaining);
@@ -350,7 +394,7 @@ namespace Xingzhe.Arena
             return true;
         }
 
-        private void BreakNearbyVats(ArenaPoint origin, float reach)
+        internal void BreakNearbyVats(ArenaPoint origin, float reach)
         {
             for (int i = 0; i < 2; i++)
                 if (origin.DistanceSquared(KuaihuolinLayout.Vat(i)) <= reach * reach)
@@ -386,6 +430,13 @@ namespace Xingzhe.Arena
 
         private void PickUpNearest()
         {
+            if (HasDroppedStool && PlayerPosition.DistanceSquared(StoolDrop) <= 4f &&
+                Player.TryEquipWeapon(new PropDurability(PropKind.Stool)))
+            {
+                HasDroppedStool = false;
+                Cues.Emit(CombatCueType.PropPickedUp, Boss.CurrentPhase, prop: PropKind.Stool);
+                return;
+            }
             float best = 4f;
             int index = -1;
             PropKind kind = PropKind.Stool;
@@ -409,6 +460,11 @@ namespace Xingzhe.Arena
             if (IsComplete)
                 return;
             Cues.Emit(CombatCueType.PropThrown, Boss.CurrentPhase, prop: prop.Kind);
+            if (InOpening)
+            {
+                Opening.ThrowAtGuard(prop, hit);
+                return;
+            }
             _resolvingThrow = true;
             try
             {
@@ -426,7 +482,7 @@ namespace Xingzhe.Arena
             }
         }
 
-        private void OnHit(DamageInfo hit)
+        internal void OnHit(DamageInfo hit)
         {
             // A lethal strike invalidates the swing before the usual hit-confirm callback.
             if (Boss.Hp <= 0f && hit.attackerId == Player.TargetId)
@@ -441,7 +497,7 @@ namespace Xingzhe.Arena
                 case HitKind.FirstKick: type = CombatCueType.FirstKick; break;
                 case HitKind.Launch:
                     type = CombatCueType.SecondKick;
-                    if (!_sceneDriven)
+                    if (!_sceneDriven && !InOpening)
                     {
                         _launchStep = PlayerPosition.DirectionStep(BossPosition, hit.knockbackDistance / LaunchFrames);
                         _launchRemaining = LaunchFrames;
@@ -515,6 +571,8 @@ namespace Xingzhe.Arena
             if (IsComplete)
                 return;
             Outcome = result;
+            if (result == EncounterOutcome.Victory)
+                _save?.CompleteChapter(3);
             _playerWindow.Close();
             _bossWindow.Close();
             Unsubscribe();
@@ -524,6 +582,7 @@ namespace Xingzhe.Arena
 
         private void OnCueDelivered(CombatCueEvent cue)
         {
+            Rating.Record(cue.Type);
             if (cue.Type == CombatCueType.Victory || cue.Type == CombatCueType.Defeat)
                 Finished?.Invoke(Outcome);
         }
