@@ -26,6 +26,7 @@ namespace Xingzhe.Boss
         private PostureSystem _posture = new PostureSystem();
         private int _duration;
         private int _wineFrames;
+        private int? _parriedSwingId;
         private float _x;
         private float _z;
 
@@ -38,6 +39,7 @@ namespace Xingzhe.Boss
         public int StateFrame { get; private set; }
         public float Suspicion => _memory.Value;
         public bool CanExecute => State == BossState.Broken;
+        public int ExecutionWindowId { get; private set; }
         public bool IsWineSoaked => _wineFrames > 0;
         public int WetZoneCount => _zones.Count;
         public HitstopController Hitstop { get; } = new HitstopController();
@@ -45,6 +47,7 @@ namespace Xingzhe.Boss
         public int StrikeIndex { get; private set; }
         public int StrikeFrame { get; private set; }
         public int SwingId { get; private set; }
+        public bool StrikeParried => Attack != null && _parriedSwingId == SwingId;
         public BossStrike Strike => Attack == null ? default : Attack[StrikeIndex];
         public bool UnblockableWarning => Attack != null && Attack.IsUnblockable &&
                                           StrikeFrame < Strike.StartupFrames;
@@ -171,7 +174,7 @@ namespace Xingzhe.Boss
                 NotifyAbruptStop();
         }
 
-        public bool IsSwingActive(int swingId) => Attack != null && swingId == SwingId &&
+        public bool IsSwingActive(int swingId) => Attack != null && swingId == SwingId && !StrikeParried &&
             StrikeFrame >= Strike.StartupFrames && StrikeFrame < Strike.StartupFrames + Strike.ActiveFrames;
 
         public void ConfirmHit()
@@ -233,6 +236,9 @@ namespace Xingzhe.Boss
 
             if (hit.kind == HitKind.FeintCounter)
                 NotifyPlayerFeintSuccess();
+            // Deflect the current strike, including queued overlaps. Later strikes keep their timing.
+            if (hit.kind == HitKind.Parry && IsSwingActive(SwingId) && Attack.IsParryable)
+                _parriedSwingId = SwingId;
             Hitstop.Request(hit.hitstopFrames);
             Hp = Math.Max(0f, Hp - hit.damage);
             if (ResolvePhase(false))
@@ -274,7 +280,10 @@ namespace Xingzhe.Boss
 
             _posture.AddPosture(amount);
             if (_posture.IsBroken)
+            {
+                ExecutionWindowId++;
                 Enter(BossState.Broken);
+            }
             else if (frames > 0)
                 Stagger(reaction, frames);
         }

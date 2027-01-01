@@ -7,6 +7,8 @@ namespace Xingzhe.Player
     public interface IExecutionTarget
     {
         bool CanExecute { get; }
+        /// <summary>Changes on each new break, even if the previous break ended between player ticks.</summary>
+        int ExecutionWindowId { get; }
         bool TryExecute();
     }
 
@@ -44,6 +46,7 @@ namespace Xingzhe.Player
         private DrunkModifiers _attackModifiers;
         private PropDurability _weapon;
         private IExecutionTarget _execution;
+        private int _executionWindowId;
 
         public int TargetId { get; }
         public PlayerStateType State { get; private set; } = PlayerStateType.Locomotion;
@@ -66,8 +69,11 @@ namespace Xingzhe.Player
 
         public bool UsesMeleeHitbox => (State == PlayerStateType.Finisher && _execution == null) ||
             (State == PlayerStateType.Attack && Attack.Move != PlayerMove.Throw);
-        public bool IsBaiting => State == PlayerStateType.FeintDrunk &&
-                                 _duration == 0 && StateFrame >= FeintStartup;
+        private bool HoldingFeint => State == PlayerStateType.FeintDrunk && _duration == 0;
+        public bool IsBaiting => HoldingFeint && StateFrame >= FeintStartup;
+        /// <summary>For a driver ticking before this player. A frozen step consumes no release or startup.</summary>
+        public bool WillBeBaiting => Hitstop.IsFrozen ? IsBaiting :
+            HoldingFeint && !Posture.IsBroken && _feintHeld && !_holdReleased && StateFrame + 1 >= FeintStartup;
         public bool IsInvulnerable =>
             (State == PlayerStateType.Dodge && StateFrame >= 1 && StateFrame <= _invulnerableFrames) ||
             (State == PlayerStateType.Finisher && (_execution != null || StateFrame < Attack.StartupFrames));
@@ -75,6 +81,8 @@ namespace Xingzhe.Player
         /// <summary>Notification of a directed counter. A supplied attacker receives damage immediately.</summary>
         public event Action<int, DamageInfo> CounterHit;
         public event Action PickupRequested;
+        /// <summary>Remaining unfrozen approach steps, including this one. No movement during recovery.</summary>
+        public event Action<int> ExecutionApproach;
         /// <summary>The projectile owner handles collision after this single release frame.</summary>
         public event Action<DamageInfo> WeaponThrown;
         /// <summary>Resolve the released item's one impact, including a possible wine splash.</summary>
@@ -185,6 +193,10 @@ namespace Xingzhe.Player
             StateFrame++;
             switch (State)
             {
+                case PlayerStateType.Finisher:
+                    if (_execution != null && StateFrame <= ExecutionStartup)
+                        AdvanceExecution();
+                    break;
                 case PlayerStateType.GuardOrParry:
                     if (_holdReleased || !_guardHeld)
                         Enter(PlayerStateType.Locomotion);
@@ -209,6 +221,22 @@ namespace Xingzhe.Player
             if (State == PlayerStateType.Staggered && Posture.IsBroken)
                 Posture.ResetAfterBreak();
             Enter(PlayerStateType.Locomotion);
+        }
+
+        private void AdvanceExecution()
+        {
+            if (_execution != ExecutionTarget || !_execution.CanExecute ||
+                _execution.ExecutionWindowId != _executionWindowId)
+            {
+                Enter(PlayerStateType.Locomotion);
+                return;
+            }
+            if (StateFrame != ExecutionStartup)
+                return;
+            if (_execution.TryExecute())
+                ConsumeDrunk(25f);
+            else
+                Enter(PlayerStateType.Locomotion);
         }
 
         private void TryStartHiccup()
@@ -292,6 +320,7 @@ namespace Xingzhe.Player
                     {
                         Enter(PlayerStateType.Finisher, ExecutionStartup + ExecutionRecovery);
                         _execution = ExecutionTarget;
+                        _executionWindowId = _execution.ExecutionWindowId;
                     }
                     else
                         StartAttack(PlayerMove.YuanyangKick);
@@ -364,11 +393,11 @@ namespace Xingzhe.Player
 
         private void AdvanceSwing()
         {
+            // Directed execution never opens the normal two-kick area hitbox.
             if (_execution != null)
             {
-                // Directed execution never opens the normal two-kick area hitbox.
-                if (StateFrame == ExecutionStartup && _execution == ExecutionTarget && _execution.TryExecute())
-                    ConsumeDrunk(25f);
+                if (StateFrame < ExecutionStartup)
+                    ExecutionApproach?.Invoke(ExecutionStartup - StateFrame);
                 return;
             }
 
@@ -409,14 +438,27 @@ namespace Xingzhe.Player
 
         private DamageInfo BuildHit(PlayerAttack attack, float damage, float posture, int hitstop, float knockback)
         {
-            bool heavy = attack.Move == PlayerMove.Heavy || attack.Move == PlayerMove.SwitchHeavy ||
-                         attack.Move == PlayerMove.StoolSmash;
-            bool counter = attack.Move == PlayerMove.FeintCounter;
-            bool interrupts = counter || attack.Move == PlayerMove.SwitchHeavy || attack.Move == PlayerMove.StoolSmash;
+            HitKind kind = HitKind.Normal;
+            switch (attack.Move)
+            {
+                case PlayerMove.Heavy:
+                case PlayerMove.SwitchHeavy:
+                case PlayerMove.StoolSmash:
+                    kind = HitKind.Heavy;
+                    break;
+                case PlayerMove.FeintCounter:
+                    kind = HitKind.FeintCounter;
+                    break;
+                case PlayerMove.YuanyangKick:
+                    if (knockback > 0f)
+                        kind = HitKind.Launch;
+                    break;
+            }
+            bool interrupts = kind == HitKind.FeintCounter || kind == HitKind.Launch ||
+                              attack.Move == PlayerMove.SwitchHeavy || attack.Move == PlayerMove.StoolSmash;
             return new DamageInfo(damage * _attackModifiers.DamageMultiplier,
                 posture * _attackModifiers.PostureDamageMultiplier, attack.IsUnblockable, attack.IsParryable,
-                hitstop, knockback, TargetId, forcesStagger: interrupts,
-                kind: counter ? HitKind.FeintCounter : heavy ? HitKind.Heavy : HitKind.Normal);
+                hitstop, knockback, TargetId, forcesStagger: interrupts, kind: kind);
         }
 
         public bool IsSwingActive(int swingId) =>
@@ -426,9 +468,19 @@ namespace Xingzhe.Player
         /// <summary>The hitbox calls this only for a successful contact, never for a whiff.</summary>
         public void ConfirmHit()
         {
-            if (!IsSwingActive(SwingId))
-                return;
+            if (IsSwingActive(SwingId))
+                ApplyHitFeedback();
+        }
 
+        /// <summary>The locked graybox throw resolves at release, independently of the melee hitbox.</summary>
+        public void ConfirmThrowHit()
+        {
+            if (Attack.Move == PlayerMove.Throw && StateFrame == Attack.StartupFrames)
+                ApplyHitFeedback();
+        }
+
+        private void ApplyHitFeedback()
+        {
             Hitstop.Request(CurrentHit.hitstopFrames);
             if (!_hitRewarded && Attack.CourageDelta > 0f)
             {
@@ -502,7 +554,7 @@ namespace Xingzhe.Player
                 Enter(PlayerStateType.CounterSuccess, ParryFrames);
                 Courage.Add(35f);
                 reply = new DamageInfo(0f, 26f, isParryable: false,
-                    hitstopFrames: Math.Max(incoming.hitstopFrames, 6), attackerId: TargetId);
+                    hitstopFrames: Math.Max(incoming.hitstopFrames, 6), attackerId: TargetId, kind: HitKind.Parry);
             }
 
             Hitstop.Request(reply.hitstopFrames);

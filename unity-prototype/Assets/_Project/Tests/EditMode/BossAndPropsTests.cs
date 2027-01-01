@@ -414,6 +414,206 @@ namespace Xingzhe.Tests.EditMode
             Assert.That(player.Drunk, Is.EqualTo(30));
             Assert.That(_boss.CanExecute, Is.True);
             Assert.That(other.CanExecute, Is.True);
+            Assert.That(player.State, Is.EqualTo(PlayerStateType.Locomotion));
+            Assert.That(player.IsInvulnerable, Is.False);
+        }
+
+        [Test]
+        public void ExecutionCannotConsumeASecondBreakOnTheSameTargetDuringStartup()
+        {
+            Reach(BossPhase.P2);
+            var player = new PlayerStateMachine { ExecutionTarget = _boss };
+            player.AddDrunk(40);
+            _boss.TryTakeDamage(new DamageInfo(0, 120));
+            player.Press(PlayerCommand.Finisher);
+            player.TickFrame();
+
+            // Another execution closes the original opening. The same target breaks again
+            // before the player even observes one non-broken frame.
+            Assert.That(_boss.TryExecute(), Is.True);
+            _boss.TryTakeDamage(new DamageInfo(0, 120));
+            for (int i = 0; i < 8; i++)
+            {
+                Step(1);
+                player.TickFrame();
+            }
+
+            Assert.That(_boss.Hp, Is.EqualTo(540));
+            Assert.That(_boss.CanExecute, Is.True);
+            Assert.That(player.Drunk, Is.EqualTo(40));
+            Assert.That(player.State, Is.EqualTo(PlayerStateType.Locomotion));
+        }
+
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void BossFirstDecisionUsesTheStanceSeenByTheHitbox(bool release, bool frozen)
+        {
+            var player = new PlayerStateMachine();
+            _boss.NotifyPlayerFeintSuccess();
+            _boss.NotifyPlayerFeintSuccess();
+            Step(35);
+            player.Press(PlayerCommand.FeintDrunk);
+            for (int i = 0; i < (release ? 7 : 6); i++)
+                player.TickFrame();
+            if (release)
+                player.Release(PlayerCommand.FeintDrunk);
+            if (frozen)
+                player.Hitstop.Request(1);
+
+            _boss.TickFrame(player.WillBeBaiting);
+            player.TickFrame();
+            Assert.That(player.IsBaiting, Is.EqualTo(frozen ? release : !release));
+            Assert.That(_boss.State, Is.EqualTo(player.IsBaiting ? BossState.Retreat : BossState.Attack));
+        }
+
+        [TestCase(16)]
+        [TestCase(19)]
+        public void ParryStopsOnlyTheCurrentPunchIncludingOtherContactsAndUnfrozenTail(int contactFrame)
+        {
+            var player = new PlayerStateMachine();
+            var other = new PlayerStateMachine(3);
+            var window = new HitboxWindow();
+            _boss.TryStartAttack(BossMove.TriplePunch);
+            Step(contactFrame - 1);
+            player.Press(PlayerCommand.Guard);
+            Step(1);
+            player.TickFrame();
+            int first = _boss.SwingId;
+            window.SetFrame(first, contactFrame, 16, 4);
+            Assert.That(window.TryHit(player, _boss.CurrentHit, _boss), Is.True);
+            Assert.That(window.TryHit(other, _boss.CurrentHit, _boss), Is.False);
+            Assert.That(_boss.Posture, Is.EqualTo(26));
+            Assert.That(_boss.Suspicion, Is.Zero);
+            Assert.That(_boss.Hitstop.RemainingFrames, Is.EqualTo(6));
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.That(_boss.TickFrame(), Is.False);
+                Assert.That(player.TickFrame(), Is.False);
+                Assert.That(_boss.StrikeFrame, Is.EqualTo(contactFrame));
+            }
+
+            // 16+4 frames for the first punch and 14 startup for the next one.
+            for (int frame = contactFrame + 1; frame <= 34; frame++)
+            {
+                Step(1);
+                player.TickFrame();
+                window.SetFrame(_boss.SwingId, _boss.StrikeFrame, _boss.Strike.StartupFrames,
+                    _boss.Strike.ActiveFrames);
+                Assert.That(window.TryHit(other, _boss.CurrentHit, _boss), Is.EqualTo(frame == 34));
+            }
+            Assert.That(_boss.SwingId, Is.EqualTo(first + 1));
+            Assert.That(other.Hp, Is.EqualTo(84));
+            Assert.That(player.Hp, Is.EqualTo(100));
+        }
+
+        [TestCase(1)]
+        [TestCase(8)]
+        public void PhaseChangeClosesTheExecutionWindowEvenOnTheContactFrame(int frame)
+        {
+            var player = new PlayerStateMachine { ExecutionTarget = _boss };
+            player.AddDrunk(30);
+            _boss.TryTakeDamage(new DamageInfo(399, 100));
+            player.Press(PlayerCommand.Finisher);
+            for (int i = 0; i < frame; i++)
+            {
+                Step(1);
+                player.TickFrame();
+            }
+
+            _boss.TryTakeDamage(new DamageInfo(1));
+            Step(1);
+            player.TickFrame();
+            Assert.That(_boss.CurrentPhase, Is.EqualTo(BossPhase.P2));
+            Assert.That(_boss.Hp, Is.EqualTo(800));
+            Assert.That(_boss.CanExecute, Is.False);
+            Assert.That(player.State, Is.EqualTo(PlayerStateType.Locomotion));
+            Assert.That(player.IsInvulnerable, Is.False);
+            Assert.That(player.Drunk, Is.EqualTo(30));
+        }
+
+        [Test]
+        public void FeintCounterAtPhaseBoundaryInterruptsTheComboAndPausesTheTransition()
+        {
+            var player = new PlayerStateMachine();
+            _boss.TryTakeDamage(new DamageInfo(365));
+            _boss.TryStartAttack(BossMove.TriplePunch);
+            player.Press(PlayerCommand.FeintDrunk);
+            for (int i = 1; i <= 16; i++)
+            {
+                Step(1);
+                if (i == 16)
+                    player.Press(PlayerCommand.Dodge);
+                player.TickFrame();
+            }
+            var window = new HitboxWindow();
+            window.SetFrame(_boss.SwingId, 16, 16, 4);
+            DamageInfo hit = _boss.CurrentHit;
+            Assert.That(window.TryHit(player, hit, _boss), Is.True);
+            Assert.That(window.TryHit(new PlayerStateMachine(3), hit, _boss), Is.False);
+            Assert.That(_boss.State, Is.EqualTo(BossState.PhaseTransition));
+            Assert.That(_boss.CurrentPhase, Is.EqualTo(BossPhase.P2));
+            Assert.That(_boss.Hp, Is.EqualTo(800));
+            Assert.That(_boss.Posture, Is.Zero);
+            Assert.That(_boss.Attack, Is.Null);
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.That(_boss.TickFrame(), Is.False);
+                Assert.That(player.TickFrame(), Is.False);
+            }
+            Assert.That(_boss.StateFrame, Is.Zero);
+            Assert.That(_boss.Suspicion, Is.EqualTo(0.4f).Within(Epsilon));
+            Step(JiangMenshenStateMachine.TransitionFrames);
+            Assert.That(_boss.State, Is.EqualTo(BossState.Idle));
+            Assert.That(_boss.Attack, Is.Null);
+        }
+
+        [Test]
+        public void SecondKickLaunchInterruptsTheBossWithoutFeintMemory()
+        {
+            var player = new PlayerStateMachine();
+            player.Courage.Add(200);
+            player.Press(PlayerCommand.Finisher);
+            _boss.TryStartAttack(BossMove.TauntSmash);
+            for (int i = 0; i <= 16; i++)
+            {
+                Step(1);
+                player.TickFrame();
+                if (i == 12)
+                {
+                    Assert.That(player.CurrentHit.knockbackDistance, Is.Zero);
+                    _boss.TryTakeDamage(player.CurrentHit, player);
+                    Assert.That(_boss.State, Is.EqualTo(BossState.Attack));
+                }
+            }
+            Assert.That(player.CurrentHit.knockbackDistance, Is.EqualTo(5.5f));
+            _boss.TryTakeDamage(player.CurrentHit, player);
+            Assert.That(_boss.State, Is.EqualTo(BossState.Staggered));
+            Assert.That(_boss.Hp, Is.EqualTo(1030));
+            Assert.That(_boss.Posture, Is.EqualTo(52));
+            Assert.That(_boss.Suspicion, Is.Zero);
+        }
+
+        [Test]
+        public void ExecutionApproachSamplesExactlyEightUnfrozenSteps()
+        {
+            _boss.TryTakeDamage(new DamageInfo(0, 100));
+            var player = new PlayerStateMachine { ExecutionTarget = _boss };
+            var remaining = new List<int>();
+            player.ExecutionApproach += remaining.Add;
+            player.Press(PlayerCommand.Finisher);
+            for (int frame = 0; frame < 4; frame++)
+                player.TickFrame();
+            player.Hitstop.Request(6);
+            for (int frame = 0; frame < 6; frame++)
+                Assert.That(player.TickFrame(), Is.False);
+            Assert.That(remaining, Is.EqualTo(new[] { 8, 7, 6, 5 }));
+            for (int frame = 0; frame < 21; frame++)
+                player.TickFrame();
+            Assert.That(remaining, Is.EqualTo(new[] { 8, 7, 6, 5, 4, 3, 2, 1 }));
+            Assert.That(_boss.Hp, Is.EqualTo(940));
+            Assert.That(player.State, Is.EqualTo(PlayerStateType.Locomotion));
         }
 
         [Test]
@@ -640,6 +840,37 @@ namespace Xingzhe.Tests.EditMode
             Step(JiangMenshenStateMachine.TransitionFrames);
             Assert.That(_boss.TryHitWithProp(jar, new DamageInfo(24, 20)), Is.False);
             Assert.That(_boss.Hp, Is.EqualTo(800));
+        }
+
+        [Test]
+        public void ConfirmedThrowWithCustomHitstopFreezesBothSidesAndGrantsCourageOnce()
+        {
+            var catalog = new PlayerAttackCatalog();
+            catalog.Override(new PlayerAttack(PlayerMove.Throw, "wusong_throw", 12, 1, 14, 27,
+                24, 20, 15, 0, hitstopFrames: 5));
+            var player = new PlayerStateMachine(catalog: catalog);
+            player.TryEquipWeapon(new PropDurability(PropKind.WineJar));
+            player.PropThrown += (prop, hit) =>
+            {
+                if (_boss.TryHitWithProp(prop, hit))
+                    player.ConfirmThrowHit();
+            };
+            player.Press(PlayerCommand.Interact);
+            for (int i = 0; i <= 12; i++)
+            {
+                Step(1);
+                player.TickFrame();
+            }
+            Assert.That(_boss.Hitstop.RemainingFrames, Is.EqualTo(5));
+            Assert.That(player.Hitstop.RemainingFrames, Is.EqualTo(5));
+            for (int i = 0; i < 5; i++)
+            {
+                Assert.That(_boss.TickFrame(), Is.False);
+                Assert.That(player.TickFrame(), Is.False);
+            }
+            Assert.That(_boss.StateFrame, Is.Zero);
+            Assert.That(player.StateFrame, Is.EqualTo(12));
+            Assert.That(player.Courage.Current, Is.EqualTo(15));
         }
 
         [Test]

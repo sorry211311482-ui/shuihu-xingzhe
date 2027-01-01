@@ -10,8 +10,12 @@ namespace Xingzhe.Boss
     [DefaultExecutionOrder(-10)]
     [DisallowMultipleComponent]
     [RequireComponent(typeof(HitboxController), typeof(Hurtbox))]
-    public sealed class JiangMenshenDriver : MonoBehaviour, IMeleeAttacker
+    public sealed class JiangMenshenDriver : MonoBehaviour, IMeleeAttacker, IExecutionTarget
     {
+        private const float MeleeDistance = 1.5f;
+        private const float ExecutionReach = 2f;
+        private const int LaunchFrames = 12;
+
         [SerializeField] private PlayerCombatDriver _player = null;
         [SerializeField] private Collider[] _pillars = Array.Empty<Collider>();
         [SerializeField] private Hurtbox[] _wineVats = Array.Empty<Hurtbox>();
@@ -19,9 +23,13 @@ namespace Xingzhe.Boss
         [SerializeField] private Transform[] _wineJars = Array.Empty<Transform>();
 
         private CharacterController _motor;
+        private CharacterController _playerMotor;
         private HitboxController _hitbox;
         private PlayerStateMachine _boundPlayer;
         private float _slipDirection = 1f;
+        private Vector3 _launchStep;
+        private int _launchRemaining;
+        private bool _movingFromKick;
 
         public JiangMenshenStateMachine Machine { get; private set; }
         public int TargetId => GetInstanceID();
@@ -58,33 +66,66 @@ namespace Xingzhe.Boss
                 return;
             if (_boundPlayer != null)
             {
-                if (_boundPlayer.ExecutionTarget == Machine)
+                if (ReferenceEquals(_boundPlayer.ExecutionTarget, this))
                     _boundPlayer.ExecutionTarget = null;
+                _boundPlayer.ExecutionApproach -= ApproachForExecution;
                 _boundPlayer.PickupRequested -= PickUpNearest;
                 _boundPlayer.PropThrown -= OnPropThrown;
             }
 
             _boundPlayer = player;
+            _playerMotor = player == null ? null : _player.GetComponent<CharacterController>();
             if (player != null)
             {
-                player.ExecutionTarget = Machine;
+                player.ExecutionTarget = this;
+                player.ExecutionApproach += ApproachForExecution;
                 player.PickupRequested += PickUpNearest;
                 player.PropThrown += OnPropThrown;
             }
+        }
+
+        // The core owns the break window. The scene must also confirm contact after the approach.
+        bool IExecutionTarget.CanExecute => Machine.CanExecute;
+        int IExecutionTarget.ExecutionWindowId => Machine.ExecutionWindowId;
+        bool IExecutionTarget.TryExecute() => _player != null &&
+            (transform.position - _player.transform.position).sqrMagnitude <= ExecutionReach * ExecutionReach &&
+            Machine.TryExecute();
+
+        private void ApproachForExecution(int remainingSteps)
+        {
+            if (!ReferenceEquals(_boundPlayer.ExecutionTarget, this) || _playerMotor == null || !_playerMotor.enabled)
+                return;
+
+            Vector3 delta = transform.position - _player.transform.position;
+            delta.y = 0f;
+            if (delta.sqrMagnitude > MeleeDistance * MeleeDistance)
+                _playerMotor.Move((delta - delta.normalized * MeleeDistance) * (1f / remainingSteps));
         }
 
         private void FixedUpdate()
         {
             BindPlayer(_player != null && _player.isActiveAndEnabled ? _player.Machine : null);
             bool hasTarget = _boundPlayer != null && _boundPlayer.Hp > 0f;
+            _movingFromKick = false;
             SyncPosition();
-            if (!Machine.TickFrame(hasTarget && _boundPlayer.IsBaiting, hasTarget))
+            if (!Machine.TickFrame(hasTarget && _boundPlayer.WillBeBaiting, hasTarget))
                 return;
 
-            if (hasTarget && _motor != null && _motor.enabled)
-                Move();
+            if (_motor != null && _motor.enabled)
+            {
+                if (_launchRemaining > 0)
+                {
+                    // Keep the flag through trigger dispatch, including the last step.
+                    _movingFromKick = true;
+                    _launchRemaining--;
+                    _motor.Move(_launchStep);
+                    SyncPosition();
+                }
+                else if (hasTarget)
+                    Move();
+            }
 
-            if (Machine.Attack == null)
+            if (Machine.Attack == null || Machine.StrikeParried)
                 _hitbox.Close();
             else
                 _hitbox.SampleFrame(Machine.SwingId, Machine.StrikeFrame, Machine.Strike.StartupFrames,
@@ -108,7 +149,7 @@ namespace Xingzhe.Boss
                 delta.y = 0f;
                 if (delta.sqrMagnitude > 0.001f)
                     transform.forward = delta.normalized;
-                if (delta.sqrMagnitude > 1.5f * 1.5f)
+                if (delta.sqrMagnitude > MeleeDistance * MeleeDistance)
                     speed = 2.5f;
             }
             else if (Machine.State == BossState.Retreat)
@@ -133,12 +174,12 @@ namespace Xingzhe.Boss
 
         private void OnArenaContact(Collider other)
         {
-            if (!isActiveAndEnabled || Machine.Attack?.Move != BossMove.Charge ||
-                !Machine.IsSwingActive(Machine.SwingId))
+            bool charging = Machine.Attack?.Move == BossMove.Charge && Machine.IsSwingActive(Machine.SwingId);
+            if (!isActiveAndEnabled || (!charging && !_movingFromKick))
                 return;
 
             SyncPosition();
-            if (Array.IndexOf(_pillars, other) >= 0 && Machine.TryHitPillar())
+            if (charging && Array.IndexOf(_pillars, other) >= 0 && Machine.TryHitPillar())
             {
                 _hitbox.Close();
                 return;
@@ -177,8 +218,7 @@ namespace Xingzhe.Boss
             SyncPosition();
             if (!Machine.TryHitWithProp(prop, hit))
                 return;
-            if (_boundPlayer.Attack.CourageDelta > 0f)
-                _boundPlayer.Courage.Add(_boundPlayer.Attack.CourageDelta);
+            _boundPlayer.ConfirmThrowHit();
             if (Machine.Attack == null)
                 _hitbox.Close();
         }
@@ -194,9 +234,18 @@ namespace Xingzhe.Boss
             SyncPosition();
             if (!Machine.TryTakeDamage(hit, attacker))
                 return false;
+            if (hit.kind == HitKind.Launch && _motor != null && _motor.enabled)
+            {
+                var source = attacker as Component;
+                Vector3 away = source != null ? transform.position - source.transform.position : Vector3.zero;
+                away.y = 0f;
+                Vector3 direction = away.sqrMagnitude > 0.001f ? away.normalized : transform.forward * -1f;
+                _launchStep = direction * (hit.knockbackDistance / LaunchFrames);
+                _launchRemaining = LaunchFrames;
+            }
             if (Machine.State == BossState.Slipping && hit.kind == HitKind.Heavy)
                 _slipDirection = -1f;
-            if (Machine.Attack == null)
+            if (Machine.Attack == null || Machine.StrikeParried)
                 _hitbox.Close();
             return true;
         }
