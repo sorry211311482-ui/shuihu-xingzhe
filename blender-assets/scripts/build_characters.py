@@ -40,6 +40,76 @@ from common import (
 )
 
 
+def _sculpt_profile(obj_name: str, deform_fn) -> None:
+    """Apply subtle organic muscle/cloth-drape sculpting without changing exact overall height."""
+    obj = bpy.data.objects.get(obj_name)
+    if obj is None or obj.type != "MESH":
+        return
+    me = obj.data
+    zs = [v.co.z for v in me.vertices]
+    zmin, zmax = min(zs), max(zs)
+    dz = max(zmax - zmin, 1e-5)
+    for v in me.vertices:
+        t = (v.co.z - zmin) / dz
+        deform_fn(v.co, t)
+    me.update()
+    for poly in me.polygons:
+        poly.use_smooth = True
+
+
+def _build_humanoid_rig(
+    name: str,
+    root_obj: bpy.types.Object,
+    height: float,
+    shoulder_w: float,
+    hip_w: float,
+) -> bpy.types.Object:
+    """Add a 19-bone Unity Humanoid-compatible reference Armature (hidden in viewport/render)."""
+    arm_data = bpy.data.armatures.new(f"{name}_Data")
+    arm_obj = bpy.data.objects.new(name, arm_data)
+    bpy.context.scene.collection.objects.link(arm_obj)
+    arm_obj.parent = root_obj
+    arm_obj.show_in_front = True
+    arm_obj.hide_render = True
+
+    bpy.context.view_layer.update()
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = arm_obj
+    arm_obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm_data.edit_bones
+
+    def add_bone(bname: str, head, tail, parent=None, connect: bool = False):
+        b = eb.new(bname)
+        b.head = head
+        b.tail = tail
+        if parent is not None:
+            b.parent = parent
+            b.use_connect = connect
+        return b
+
+    h = height
+    hips = add_bone("Hips", (0.0, 0.0, h * 0.51), (0.0, 0.0, h * 0.58))
+    spine = add_bone("Spine", (0.0, 0.0, h * 0.58), (0.0, 0.0, h * 0.69), hips, True)
+    chest = add_bone("Chest", (0.0, 0.0, h * 0.69), (0.0, 0.0, h * 0.80), spine, True)
+    neck = add_bone("Neck", (0.0, 0.0, h * 0.80), (0.0, 0.0, h * 0.86), chest, True)
+    add_bone("Head", (0.0, 0.0, h * 0.86), (0.0, 0.0, h * 1.00), neck, True)
+
+    for side, sx in [("Left", -1.0), ("Right", 1.0)]:
+        sh = add_bone(f"{side}Shoulder", (sx * 0.04, 0.0, h * 0.79), (sx * shoulder_w, 0.0, h * 0.78), chest, False)
+        ua = add_bone(f"{side}UpperArm", (sx * shoulder_w, 0.0, h * 0.78), (sx * (shoulder_w + 0.06), 0.01, h * 0.61), sh, True)
+        la = add_bone(f"{side}LowerArm", (sx * (shoulder_w + 0.06), 0.01, h * 0.61), (sx * (shoulder_w + 0.07), 0.07, h * 0.45), ua, True)
+        add_bone(f"{side}Hand", (sx * (shoulder_w + 0.07), 0.07, h * 0.45), (sx * (shoulder_w + 0.08), 0.09, h * 0.39), la, True)
+
+        ul = add_bone(f"{side}UpperLeg", (sx * hip_w, 0.0, h * 0.50), (sx * hip_w, 0.01, h * 0.27), hips, False)
+        ll = add_bone(f"{side}LowerLeg", (sx * hip_w, 0.01, h * 0.27), (sx * hip_w, -0.01, h * 0.05), ul, True)
+        add_bone(f"{side}Foot", (sx * hip_w, -0.01, h * 0.05), (sx * hip_w, 0.14, h * 0.01), ll, True)
+
+    bpy.ops.object.mode_set(mode="OBJECT")
+    arm_obj.hide_viewport = True
+    return arm_obj
+
+
 def _add_sculpted_fist(
     name: str,
     wrist_xyz: tuple[float, float, float],
@@ -213,6 +283,18 @@ def build_wusong() -> dict[str, object]:
     ]
     create_loft("WuSong_HeadMesh", head_rings, segments=20, mat=pal["skin_wusong"], parent=head, subsurf=1)
     create_box("WuSong_Nose", (0.018, 0.024, 0.042), (0.0, 0.097, 0.184), rotation=(-0.18, 0.0, 0.0), mat=pal["skin_wusong"], bevel=0.006, parent=head, smooth=True)
+    # Fierce twin angled martial eyebrows (sword brows 剑眉)
+    for side, sx, rz in [("L", -0.028, -0.22), ("R", 0.028, 0.22)]:
+        create_box(
+            f"WuSong_Eyebrow_{side}",
+            size=(0.036, 0.010, 0.009),
+            location=(sx, 0.098, 0.214),
+            rotation=(0.0, 0.0, rz),
+            mat=pal["hair_dark"],
+            bevel=0.002,
+            parent=head,
+            smooth=True,
+        )
     for sx in (-1, 1):
         create_uv_sphere(f"WuSong_Ear_{sx:+d}", radius=0.018, scale=(0.45, 0.85, 1.35), location=(sx * 0.082, -0.005, 0.185), mat=pal["skin_wusong"], parent=head)
     # Hair cap & topknot bun reaching Z = 1.800m (0.94 + 0.52 + 0.312 + 0.028 = 1.800)
@@ -287,6 +369,31 @@ def build_wusong() -> dict[str, object]:
         ]
         create_loft(f"WuSong_{side_name}_Boot", boot_rings, segments=16, mat=pal["leather_dark"], parent=leg, subsurf=1)
 
+    # Sculpt subtle heroic V-taper, tunic hem folds, trouser drapery & calf flares
+    def _ws_tunic(co, t):
+        fold = 1.0 + (0.042 * (1.0 - t / 0.28) * math.sin(math.atan2(co.y, co.x) * 7.0) if t < 0.28 else 0.0)
+        cinch = 1.0 - 0.06 * math.exp(-((t - 0.34) / 0.14) ** 2)
+        co.x *= fold * cinch
+        co.y *= fold * cinch
+
+    _sculpt_profile("WuSong_TunicTorso", _ws_tunic)
+    for side_name in ("LeftLeg", "RightLeg"):
+        _sculpt_profile(
+            f"WuSong_{side_name}_Trousers",
+            lambda co, t: (
+                setattr(co, "x", co.x * (1.0 + 0.035 * math.sin(math.atan2(co.y, co.x) * 5.0 + t * 7.0))),
+                setattr(co, "y", co.y * (1.0 + 0.035 * math.sin(math.atan2(co.y, co.x) * 5.0 + t * 7.0))),
+            ),
+        )
+        _sculpt_profile(
+            f"WuSong_{side_name}_Puttee",
+            lambda co, t: (
+                setattr(co, "x", co.x * (1.0 + 0.10 * math.exp(-((t - 0.68) / 0.22) ** 2))),
+                setattr(co, "y", co.y * (1.0 + 0.10 * math.exp(-((t - 0.68) / 0.22) ** 2))),
+            ),
+        )
+
+    _build_humanoid_rig("Rig_WuSong", root, height=1.80, shoulder_w=0.22, hip_w=0.115)
     return export_asset("wusong")
 
 
@@ -392,6 +499,25 @@ def build_jiangmenshen() -> dict[str, object]:
     ]
     create_loft("Jiang_HeadMesh", head_rings, segments=20, mat=pal["skin_jiang"], parent=head, subsurf=1)
     create_box("Jiang_Brow", (0.114, 0.020, 0.022), (0.0, 0.103, 0.255), mat=pal["skin_jiang"], bevel=0.008, parent=head, smooth=True)
+    for side, sx, rz in [("L", -0.038, 0.20), ("R", 0.038, -0.20)]:
+        create_box(
+            f"Jiang_Eyebrow_{side}",
+            size=(0.048, 0.014, 0.013),
+            location=(sx, 0.109, 0.258),
+            rotation=(0.0, 0.0, rz),
+            mat=pal["hair_dark"],
+            bevel=0.003,
+            parent=head,
+            smooth=True,
+        )
+    create_uv_sphere(
+        "Jiang_Beard",
+        radius=0.095,
+        scale=(0.98, 0.94, 0.52),
+        location=(0.0, 0.044, 0.138),
+        mat=pal["hair_dark"],
+        parent=head,
+    )
     create_box("Jiang_Nose", (0.026, 0.024, 0.044), (0.0, 0.110, 0.208), rotation=(-0.15, 0.0, 0.0), mat=pal["skin_jiang"], bevel=0.009, parent=head, smooth=True)
     for sx in (-1, 1):
         create_uv_sphere(f"Jiang_Ear_{sx:+d}", radius=0.022, scale=(0.45, 0.85, 1.35), location=(sx * 0.104, -0.004, 0.205), mat=pal["skin_jiang"], parent=head)
@@ -435,6 +561,32 @@ def build_jiangmenshen() -> dict[str, object]:
         ]
         create_loft(f"Jiang_{side_name}_Boot", boot_rings, segments=16, mat=pal["leather_dark"], parent=leg, subsurf=1)
 
+    # Sculpt barrel chest, pectoral flare, deltoid/bicep bulk & vest cloth ripple
+    def _jm_torso(co, t):
+        pec = 1.0 + 0.07 * math.exp(-((t - 0.72) / 0.18) ** 2)
+        if co.y > 0.0 and 0.55 < t < 0.85:
+            co.y += 0.018 * math.sin((t - 0.55) / 0.30 * math.pi)
+        co.x *= pec
+
+    _sculpt_profile("Jiang_BareTorso", _jm_torso)
+    for side_name in ("LeftArm", "RightArm"):
+        _sculpt_profile(
+            f"Jiang_{side_name}_Mesh",
+            lambda co, t: (
+                setattr(co, "x", co.x * (1.0 + 0.09 * math.exp(-((t - 0.84) / 0.15) ** 2) + 0.07 * math.exp(-((t - 0.58) / 0.16) ** 2))),
+                setattr(co, "y", co.y * (1.0 + 0.09 * math.exp(-((t - 0.84) / 0.15) ** 2) + 0.07 * math.exp(-((t - 0.58) / 0.16) ** 2))),
+            ),
+        )
+    for vn in ("Jiang_VestPanel_-1", "Jiang_VestPanel_+1", "Jiang_VestBack"):
+        _sculpt_profile(
+            vn,
+            lambda co, t: (
+                setattr(co, "x", co.x * (1.0 + 0.032 * (1.0 - t) * math.sin(math.atan2(co.y, co.x) * 6.0 + t * 5.0))),
+                setattr(co, "y", co.y * (1.0 + 0.032 * (1.0 - t) * math.sin(math.atan2(co.y, co.x) * 6.0 + t * 5.0))),
+            ),
+        )
+
+    _build_humanoid_rig("Rig_JiangMenshen", root, height=2.08, shoulder_w=0.32, hip_w=0.165)
     return export_asset("jiangmenshen")
 
 
