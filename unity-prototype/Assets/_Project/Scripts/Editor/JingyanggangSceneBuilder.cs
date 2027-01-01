@@ -7,7 +7,7 @@ using Xingzhe.Arena;
 
 namespace Xingzhe.Editor
 {
-    public sealed class JingyanggangSceneBuilder
+    public sealed partial class JingyanggangSceneBuilder
     {
         private readonly Dictionary<Color, Material> paints = new Dictionary<Color, Material>();
         private readonly Color timber = new Color(.31f,.19f,.12f);
@@ -104,6 +104,7 @@ namespace Xingzhe.Editor
                     Part(driver.Tiger,"足",gold,side*.29f,.36f,end*.55f,.23f,.72f,.23f);
             }
             driver.Tiger.gameObject.SetActive(false);
+            BuildTown(driver);
         }
     }
 }

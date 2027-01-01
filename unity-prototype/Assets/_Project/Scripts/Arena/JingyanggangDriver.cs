@@ -22,6 +22,16 @@ namespace Xingzhe.Arena
         {
             font = Font.CreateDynamicFontFromOSFont(new[]
                 { "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Arial" }, 20);
+            if (TownPreview)
+            {
+                journey=new Progression.YangguJourney();
+                journey.ClearTiger();
+                OpenRoad();
+                road=Road.Court;
+                EnterTown(0);
+                Follow();
+                return;
+            }
             LoadJourney();
             Say("过了这冈，明儿就能见着哥哥了。");
         }
@@ -110,8 +120,16 @@ namespace Xingzhe.Arena
 
         private void Follow()
         {
-            var forward = road != Road.Off || Tiger.gameObject.activeSelf ? Hero.forward : Vector3.forward;
+            var forward = road == Road.Duel || (road==Road.Off && Tiger.gameObject.activeSelf) ? Hero.forward : Vector3.forward;
             var right = new Vector3(forward.z,0,-forward.x);
+            if (road==Road.Market && journey.StreetStep==Progression.Street.Morning)
+                forward=-Vector3.forward;
+            if (road==Road.Market && (journey.StreetStep==Progression.Street.Kitchen || journey.StreetStep==Progression.Street.Dinner))
+            {
+                View.position=new Vector3(130,6.7f,-2.2f);
+                View.LookAt(new Vector3(130,.7f,4));
+                return;
+            }
             View.position = Hero.position - forward*4 + right*.65f + Vector3.up*2.7f;
             View.forward = forward - Vector3.up*.29f;
         }
@@ -252,7 +270,12 @@ namespace Xingzhe.Arena
             if (road == Road.Off && journey.TigerClear && run.Stage == ChapterStage.Forest)
                 prompt += "    Enter / Start 继续阳谷县";
             GUI.Box(new Rect(8,Screen.height-height,Screen.width-16,height-8),prompt,style);
-            if (road != Road.Off) return;
+            if (road != Road.Off)
+            {
+                if (TownPreview || unsaved)
+                    GUI.Box(new Rect(8,8,Screen.width-16,44),TownPreview ? "阳谷县试走 · 不写入存档" : "存档失败",style);
+                return;
+            }
             if (captionTime > 0 && run.Stage != ChapterStage.Lost && run.Stage != ChapterStage.Won)
                 GUI.Box(new Rect(8,8,Screen.width-16,60),caption,style);
         }

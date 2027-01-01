@@ -2,6 +2,8 @@ using System;
 
 namespace Xingzhe.Progression
 {
+    public enum Street { Entry, Crowd, Brother, Carry, Door, Kitchen, Dinner, Morning, Warrant }
+
     // Rewards derive from unique milestones, so retries cannot mint XP or items.
     public sealed class YangguJourney
     {
@@ -118,21 +120,55 @@ namespace Xingzhe.Progression
         }
 
         // Independent key. Existing Kuaihuolin saves retain their v1 layout.
-        public string Save() => "1|" + (int)state;
+        public Street StreetStep { get; private set; }
+
+        public bool AdvanceStreet(Street expected)
+        {
+            if (!RoadClear || Fighting || StreetStep != expected || StreetStep == Street.Warrant) return false;
+            StreetStep++;
+            return true;
+        }
+
+        public bool Offered { get; private set; }
+        public bool Delivered { get; private set; }
+
+        public bool Offer()
+        {
+            if (StreetStep!=Street.Carry || Offered) return false;
+            Offered=true;
+            return true;
+        }
+
+        public bool Deliver()
+        {
+            if (StreetStep!=Street.Carry || !Offered || Delivered) return false;
+            Delivered=true;
+            return true;
+        }
+
+        public string Save() => "1|" + ((int)state + ((int)StreetStep << 9) + (Offered ? 8192 : 0) + (Delivered ? 16384 : 0));
         public static YangguJourney Load(string value, PlayerSaveData previous=null)
         {
             var p = new YangguJourney { Chapters = previous ?? new PlayerSaveData() };
             if (p.Chapters.Moves.IsUnlocked("wusong_iron_elbow_counter")) p.state=State.Tiger;
             if (value==null || !value.StartsWith("1|",StringComparison.Ordinal) ||
-                !int.TryParse(value.Substring(2),out int bits) || bits<1 || bits>511) return p;
-            var saved = (State)bits;
+                !int.TryParse(value.Substring(2),out int bits) || bits<1 || bits>32767) return p;
+            var saved = (State)(bits & 511);
+            var step = (Street)((bits >> 9)&15);
+            bool offered=(bits&8192)!=0, delivered=(bits&16384)!=0;
+            if (step>Street.Warrant || (offered && step<Street.Carry) || (delivered && !offered)) return p;
+
+            if (step != Street.Entry && (saved & State.Road)==0) return p;
             if ((saved & State.Tiger)==0 ||
                 ((saved & State.Post)==0 && (saved & ~(State.Tiger|State.Clue))!=0) ||
                 ((saved & State.Loot)==0 && (saved & (State.Blade|State.Braced|State.Road))!=0) ||
                 ((saved & State.Staff)!=0 && (saved & State.Road)==0) ||
                 ((saved & State.Wield)!=0 && (saved & (State.Staff|State.Blade))!=State.Staff)) return p;
             p.ClearTiger();
+            p.Offered=offered;
+            p.Delivered=delivered;
             p.state=saved;
+            p.StreetStep=step;
             return p;
         }
     }

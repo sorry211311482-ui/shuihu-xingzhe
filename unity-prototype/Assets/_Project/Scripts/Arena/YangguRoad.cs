@@ -7,7 +7,7 @@ namespace Xingzhe.Arena
     public sealed partial class JingyanggangDriver
     {
         const string SaveKey = "Xingzhe.Yanggu.v1";
-        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home }
+        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market }
         Road road;
         YangguJourney journey;
         Transform bundle, blade, cuff, robber, club, dropped;
@@ -21,6 +21,7 @@ namespace Xingzhe.Arena
 
         void Persist()
         {
+            if (TownPreview) return;
             try
             {
                 PlayerPrefs.SetString(SaveKey,journey.Save());
@@ -42,22 +43,25 @@ namespace Xingzhe.Arena
 
         void OpenRoad()
         {
-            Hero.position = new Vector3(0,0,44);
+            Hero.position = Yard - Vector3.forward*4;
             Hero.forward = Vector3.forward;
             Staff.gameObject.SetActive(false);
             Tiger.gameObject.SetActive(false);
             Hand.localPosition = new Vector3(.42f,1,.3f);
-            bundle = Prop("猎户遗囊",transform,new Vector3(0,.24f,46),new Vector3(.9f,.48f,.6f),PrimitiveType.Cube);
-            blade = Prop("猎刀",Hero,new Vector3(.42f,1,.84f),new Vector3(.08f,.12f,1),PrimitiveType.Cube);
-            cuff = Prop("皮护腕",Hero,new Vector3(.42f,1,.12f),new Vector3(.3f,.3f,.2f),PrimitiveType.Cube);
-            robber = Prop("差役",transform,new Vector3(0,1,50),new Vector3(.9f,1,.9f),PrimitiveType.Capsule);
+            bundle = Prop("武库箱",transform,new Vector3(101.35f,.24f,19),new Vector3(.9f,.48f,.6f),PrimitiveType.Cube);
+            blade = DaoModel ?? Prop("猎刀",Hero,new Vector3(.42f,1,.84f),new Vector3(.08f,.12f,1),PrimitiveType.Cube);
+            cuff = BracerModel ?? Prop("皮护腕",Hero,new Vector3(.42f,1,.12f),new Vector3(.3f,.3f,.2f),PrimitiveType.Cube);
+            robber = Prop("差役",transform,Yard + new Vector3(0,1,2),new Vector3(.9f,1,.9f),PrimitiveType.Capsule);
             club = Prop("棍",robber,new Vector3(.5f,.25f,-.4f),new Vector3(.1f,.9f,.1f),PrimitiveType.Cylinder);
             dropped = Prop("白蜡杆哨棒",transform,Vector3.zero,new Vector3(.075f,.93f,.075f),PrimitiveType.Cylinder);
             dropped.localRotation = Quaternion.Euler(0,0,90);
             dropped.gameObject.SetActive(false);
             robber.gameObject.SetActive(false);
             road = !journey.Officer ? Road.Hunter : journey.Looted ? Road.Kit : Road.Drop;
+            if (road==Road.Hunter) Hero.position=new Vector3(0,0,44);
+            else EnterTown(road==Road.Drop ? 12 : 20);
             RefreshKit();
+            if(journey.RoadClear && journey.StreetStep!=Street.Entry && journey.StreetStep!=Street.Warrant) EnterStreet();
             attack = dodge = false;
         }
 
@@ -71,28 +75,10 @@ namespace Xingzhe.Arena
 
         void UpdateRoad(Vector3 move,bool use,bool more,bool retry)
         {
-            if (road == Road.Hunter || road == Road.Court)
+            if (road==Road.Market) { StreetFrame(move,use); return; }
+            if (road==Road.Hunter || road==Road.Court || road==Road.Drop)
             {
-                if (!use) return;
-                if (road == Road.Hunter) road = Road.Court;
-                else if (journey.AcceptPost())
-                {
-                    road = Road.Drop;
-                    RefreshKit();
-                    Persist();
-                }
-                return;
-            }
-            if (road == Road.Drop)
-            {
-                var p = Hero.position + move*(4*Mathf.Min(.1f,Time.deltaTime));
-                Hero.position = new Vector3(Mathf.Clamp(p.x,-2,2),0,Mathf.Clamp(p.z,43,47));
-                if (use && Vector3.Distance(Hero.position,bundle.position)<1.5f && journey.TakeLoot())
-                {
-                    road = Road.Kit;
-                    RefreshKit();
-                    Persist();
-                }
+                VisitTown(move,use);
                 return;
             }
             if (road == Road.Home || road == Road.Fallen)
@@ -102,9 +88,11 @@ namespace Xingzhe.Arena
                     dropped.gameObject.SetActive(false);
                     Persist();
                 }
+                if (road==Road.Home && use) { EnterStreet(); return; }
                 if (use || retry)
                 {
                     dropped.gameObject.SetActive(false);
+                    EnterTown(20);
                     road = Road.Kit;
                     RefreshKit();
                 }
@@ -112,18 +100,20 @@ namespace Xingzhe.Arena
             }
             if (road == Road.Kit)
             {
+                Walk(move,18,26);
+                if (journey.RoadClear && attack) { EnterStreet(); return; }
                 if ((retry && (journey.HasStaff ? journey.EquipStaff() : journey.ClaimStaff())) || (more && journey.EquipBlade()) || (dodge && journey.WearBracers()))
                 {
                     RefreshKit();
                     Persist();
                 }
-                if (use && journey.StartDuel())
+                if (use && Hero.position.z>=24 && journey.StartDuel())
                 {
                     firstRoad = !journey.RoadClear;
                     Staff.localRotation = Quaternion.identity;
-                    Hero.position = new Vector3(0,0,44);
+                    Hero.position = Yard - Vector3.forward*4;
                     Hero.forward = Vector3.forward;
-                    robber.position = new Vector3(0,1,50);
+                    robber.position = Yard + new Vector3(0,1,2);
                     robber.gameObject.SetActive(true);
                     road = Road.Duel;
                     elapsed = 0;
@@ -155,7 +145,7 @@ namespace Xingzhe.Arena
 
         void RoadFrame(Vector3 move)
         {
-            var center = new Vector3(0,0,48);
+            var center = Yard;
             var foe = robber.position - Vector3.up;
             var f = (foe-Hero.position).normalized;
             var offset = Hero.position-center + (f*move.z+new Vector3(f.z,0,-f.x)*move.x)*(journey.Dodging ? .15f : .065f);
@@ -185,25 +175,28 @@ namespace Xingzhe.Arena
                     return "店家……你那房钱，倒该给的。\n" +
                         (journey.KnowsHunter ? "猎户：溪边那包袱是我弟的。" : "猎户：搭把手。扶你。你站得起来么？") +
                         $"    E / A 随猎户下冈\n{(firstTiger ? "首通 +100 阅历" : "已通关")}    铁肘反击已解锁    葫芦 {gourd.Capacity} 口 · 每口恢复 {gourd.HealPerSip}";
+                case Road.Market: return StreetPrompt();
                 case Road.Court:
+                    if(Hero.position.z<10) return "阳谷县 · 入城    穿过朱门，走到左手公案旁。    WASD / 左摇杆";
                     return "阳谷县衙    知县：这千贯赏钱，武二郎，领了去罢。\n武松：一个押，怎分得匀？\nE / A 把赏银分给猎户，接过都头腰牌";
                 case Road.Drop:
-                    return stats + "\n阳谷县都头    差役：前任留下的。你试试松紧。\n靠近木箱按 E / A 领取猎刀与旧护腕";
+                    return stats + "\n阳谷县都头    差役：前任留下的。你试试松紧。\n沿路向前，靠近右侧兵架木箱按 E / A 领取猎刀与旧护腕";
                 case Road.Kit:
                     string staff = !journey.RoadClear ? "" : "    Enter / Start " +
                         (!journey.HasStaff ? "兵架领棒" : journey.Staff ? "卸棒" : "装备哨棒");
                     return stats + "\nC / Y  " + (journey.Blade ? "卸猎刀" : "装备猎刀") +
                         "    空格 / B  " + (journey.Braced ? "卸护腕" : "戴护腕 +12 气血") + staff +
-                        "\nE / A  " + (journey.RoadClear ? "再练一场（无重复奖励）" : "校场点卯 · 差役想领教都头的拳脚");
+                        "\n" + (Hero.position.z<24 ? "往前走到黄土校场" : "E / A 点卯切磋") +
+                        (journey.RoadClear ? "    左键 / X 查看归家进度" : "");
                 case Road.Duel:
                     return $"校场    气血 {journey.Hp}/{journey.MaxHp}    差役 {journey.EnemyHp}    " +
                         (journey.Staff ? (journey.Durability>0 ? $"棒耐久 {journey.Durability}  " : "棒折 · 出拳  ") : "") +
                         (journey.Windup<=0 ? "反击" : journey.Windup<=12 ? "闪！" : "举棍") +
                         "\n左键 / X 攻击    空格 / B 闪避";
                 case Road.Fallen: return "切磋落败    E / A 返回整备，保留装备与等级";
-                default: return "武大：二郎！我叫你三条街了。    武松：哥哥？\n" +
+                default: return "差役：都头好眼力。这根本就是给你领的。\n" +
                     (firstRoad ? "点卯  阅历 +100    " : "") + stats +
-                    "\n" + (journey.HasStaff ? "白蜡杆哨棒已收起" : "C / Y 拾取掉落的白蜡杆哨棒") + "    E / A 接过担子 · 返回整备";
+                    "\n" + (journey.HasStaff ? "白蜡杆哨棒已收起" : "C / Y 拾取掉落的白蜡杆哨棒") + "    E / A 去南街    Enter / Start 整备";
             }
         }
     }
