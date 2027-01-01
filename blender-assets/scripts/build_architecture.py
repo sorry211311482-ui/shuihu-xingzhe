@@ -18,11 +18,13 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from common import (
+    PROJECT_ROOT,
     assign_mat,
     create_box,
     create_cylinder,
     create_lathe,
     create_tube_along_points,
+    create_uv_sphere,
     export_asset,
     get_palette,
     link_obj,
@@ -30,6 +32,105 @@ from common import (
     reset_scene,
     set_smooth,
 )
+
+TEXTURES_DIR = PROJECT_ROOT / "blender-assets" / "textures"
+
+
+def _make_packed_image_mat(
+    name: str,
+    image_path: Path,
+    roughness: float = 0.45,
+    metallic: float = 0.0,
+    coat_weight: float = 0.0,
+) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = roughness
+    bsdf.inputs["Metallic"].default_value = metallic
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = coat_weight
+    if image_path.exists():
+        img = bpy.data.images.load(str(image_path), check_existing=True)
+        img.name = f"Tex_{name}"
+        img.pack()
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        tex.extension = "CLIP"
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _make_emissive_mat(
+    name: str,
+    base_color: tuple[float, float, float, float],
+    emission_color: tuple[float, float, float, float],
+    emission_strength: float,
+    roughness: float = 0.65,
+) -> bpy.types.Material:
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    bsdf.inputs["Base Color"].default_value = base_color
+    bsdf.inputs["Roughness"].default_value = roughness
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = emission_color
+        bsdf.inputs["Emission Strength"].default_value = emission_strength
+    return mat
+
+
+def _create_textured_plaque_face(
+    name: str,
+    width: float,
+    height: float,
+    location: tuple[float, float, float],
+    rotation: tuple[float, float, float],
+    mat: bpy.types.Material,
+    parent: bpy.types.Object,
+) -> bpy.types.Object:
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    v0 = bm.verts.new((-width * 0.5, 0.0, -height * 0.5))
+    v1 = bm.verts.new((width * 0.5, 0.0, -height * 0.5))
+    v2 = bm.verts.new((width * 0.5, 0.0, height * 0.5))
+    v3 = bm.verts.new((-width * 0.5, 0.0, height * 0.5))
+    face = bm.faces.new((v0, v1, v2, v3))
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for loop, uv in zip(face.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+        loop[uv_layer].uv = uv
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    link_obj(obj, parent)
+    obj.location = location
+    obj.rotation_euler = rotation
+    assign_mat(obj, mat)
+    return obj
+
+
+def _apply_banner_planar_uv(obj: bpy.types.Object) -> None:
+    """Assign upright XZ UVs on both front (-Y) and back (+Y) faces so 「酒」 reads cleanly from either side."""
+    me = obj.data
+    xs = [v.co.x for v in me.vertices]
+    zs = [v.co.z for v in me.vertices]
+    xmin, xmax = min(xs), max(xs)
+    zmin, zmax = min(zs), max(zs)
+    dx = max(xmax - xmin, 1e-5)
+    dz = max(zmax - zmin, 1e-5)
+    uv_layer = me.uv_layers.active or me.uv_layers.new(name="UVMap")
+    for poly in me.polygons:
+        is_back = poly.normal.y > 0.3
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            u = (co.x - xmin) / dx
+            if is_back:
+                u = 1.0 - u
+            v = (co.z - zmin) / dz
+            uv_layer.data[li].uv = (u, v)
 
 
 def _create_stone_pillar_base(
@@ -302,16 +403,77 @@ def build_zuixianju_gatehouse() -> dict[str, object]:
             create_box(f"Rail_Bal_{bay_name}_{b_i}", (0.06, 0.06, 0.72), (bx, -1.65, 0.91), mat=pal["wood_aged"], parent=root)
 
     # 6. Framed "醉仙居" tavern signboard plaque (匾额) centered on front lintel
-    # Clean frame + board + front text anchor (web viewer maps offline CanvasTexture "醉仙居" flush onto anchor)
+    # Packed gold-leaf calligraphy PNG displays natively in Blender, Unity FBX, and Three.js GLB
     create_box("Gate_Plaque_Frame", (3.2, 0.16, 1.08), (0.0, -1.88, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["gold_trim"], bevel=0.018, parent=root)
     create_box("Gate_Plaque_Board", (2.92, 0.14, 0.84), (0.0, -1.91, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["wood_plaque"], bevel=0.01, parent=root)
+    plaque_mat = _make_packed_image_mat(
+        "Zuixianju_Plaque_Mat",
+        TEXTURES_DIR / "zuixianju_plaque.png",
+        roughness=0.30,
+        metallic=0.30,
+        coat_weight=0.45,
+    )
+    _create_textured_plaque_face(
+        "Gate_Plaque_Calligraphy",
+        width=2.88,
+        height=0.82,
+        location=(0.0, -1.992, 3.94),
+        rotation=(0.14, 0.0, 0.0),
+        mat=plaque_mat,
+        parent=root,
+    )
     plaque_anchor = make_empty("Gate_Plaque_TextAnchor", location=(0.0, -1.985, 3.94), parent=root)
     plaque_anchor.rotation_euler = (0.14, 0.0, 0.0)
+
+    # 6b. Flanking Song-dynasty warm vermilion paper lanterns (暖红纸灯笼)
+    lantern_paper = _make_emissive_mat(
+        "Lantern_Paper_Mat",
+        base_color=(0.76, 0.13, 0.06, 1.0),
+        emission_color=(1.0, 0.28, 0.06, 1.0),
+        emission_strength=1.8,
+        roughness=0.65,
+    )
+    for side, lx in [("L", -2.05), ("R", 2.05)]:
+        create_cylinder(
+            f"Gate_Lantern_{side}_Cord",
+            radius_bottom=0.014,
+            radius_top=0.014,
+            depth=0.52,
+            segments=10,
+            location=(lx, -2.02, 4.18),
+            mat=pal["iron_dark"],
+            parent=root,
+        )
+        create_uv_sphere(
+            f"Gate_Lantern_{side}_Body",
+            radius=0.21,
+            scale=(0.95, 0.95, 1.38),
+            location=(lx, -2.02, 3.68),
+            mat=lantern_paper,
+            parent=root,
+        )
+        for cz_off, tag in [(0.28, "TopCap"), (-0.28, "BotCap")]:
+            create_cylinder(
+                f"Gate_Lantern_{side}_{tag}",
+                radius_bottom=0.11,
+                radius_top=0.11,
+                depth=0.055,
+                segments=16,
+                location=(lx, -2.02, 3.68 + cz_off),
+                mat=pal["wood_plaque"],
+                parent=root,
+            )
 
     # 7. Curved Northern Song tiled roof with flying eaves (飞檐翘角 + 瓦顶)
     _build_curved_song_roof("Gate_Roof", width=17.4, depth=5.6, base_z=4.58, ridge_h=1.85, pal=pal, parent=root)
 
-    # 8. 3 Red tavern wine banners (红幌酒旗) flanking the central plaque so 醉仙居 plaque stays unobstructed
+    # 8. 3 Red tavern wine banners (红幌酒旗) flanking the central plaque with packed 「酒·快活林」 calligraphy
+    banner_mat = _make_packed_image_mat(
+        "Jiu_Banner_Mat",
+        TEXTURES_DIR / "jiu_banner.png",
+        roughness=0.82,
+        metallic=0.0,
+    )
     banner_specs = [
         ("Banner_0", -5.4, -2.35, 4.18),
         ("Banner_1", -2.8, -2.38, 4.22),
@@ -344,28 +506,14 @@ def build_zuixianju_gatehouse() -> dict[str, object]:
             parent=pivot,
         )
         # Cloth banner panel hanging downward (-Z in Blender = -Y in Three.js)
-        create_box(
+        cloth = create_box(
             f"{b_name}_Cloth",
             size=(0.88, 0.022, 1.75),
             location=(0.0, 0.0, -0.90),
-            mat=pal["banner_red"],
+            mat=banner_mat,
             parent=pivot,
         )
-        # Gold decorative emblem stripe on banner
-        create_box(
-            f"{b_name}_GoldTrimTop",
-            size=(0.90, 0.028, 0.08),
-            location=(0.0, 0.0, -0.14),
-            mat=pal["gold_trim"],
-            parent=pivot,
-        )
-        create_box(
-            f"{b_name}_GoldTrimBot",
-            size=(0.90, 0.028, 0.08),
-            location=(0.0, 0.0, -1.66),
-            mat=pal["gold_trim"],
-            parent=pivot,
-        )
+        _apply_banner_planar_uv(cloth)
 
     return export_asset("zuixianju_gatehouse")
 
