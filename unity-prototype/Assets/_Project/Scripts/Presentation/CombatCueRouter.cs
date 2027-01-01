@@ -10,7 +10,7 @@ namespace Xingzhe.Presentation
         Parry, FeintCounter, DangerWarning, FirstKick, SecondKick, Hiccup,
         VatBroken, WineSplash, PillarStun, PropPickedUp, PropThrown,
         PhaseChanged, Dialogue, TableFlipped, JarSmashed,
-        Execution, FinalExecution, Victory, Defeat
+        Execution, FinalExecution, Victory, Defeat, Drink, HeavyHit
     }
 
     /// <summary>Frame counts fixed steps including hitstop. Sequence orders contacts within a round.</summary>

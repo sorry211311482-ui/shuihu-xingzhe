@@ -254,7 +254,13 @@ namespace Xingzhe.Arena
         {
             // TryExecute raises boss events synchronously, before the player's drunk cost is paid.
             using (Cues.DeferDelivery())
-                return Player.TickFrame();
+            {
+                int charges = Player.GourdCharges;
+                bool advanced = Player.TickFrame();
+                if (Player.GourdCharges < charges)
+                    Cues.Emit(CombatCueType.Drink, Boss.CurrentPhase);
+                return advanced;
+            }
         }
 
         private bool InReach => BossPosition.DistanceSquared(PlayerPosition) <= MeleeReach * MeleeReach;
@@ -431,6 +437,7 @@ namespace Xingzhe.Arena
             {
                 case HitKind.Parry: type = CombatCueType.Parry; break;
                 case HitKind.FeintCounter: type = CombatCueType.FeintCounter; break;
+                case HitKind.Heavy: type = CombatCueType.HeavyHit; break;
                 case HitKind.FirstKick: type = CombatCueType.FirstKick; break;
                 case HitKind.Launch:
                     type = CombatCueType.SecondKick;

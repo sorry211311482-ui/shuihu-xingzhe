@@ -82,7 +82,7 @@ namespace Xingzhe.Player
         public bool IsSwingActive(int swingId) => isActiveAndEnabled && _encounter?.IsComplete != true &&
                                                    Machine.IsSwingActive(swingId);
 
-#if ENABLE_LEGACY_INPUT_MANAGER
+#if ENABLE_LEGACY_INPUT_MANAGER || ENABLE_INPUT_SYSTEM
         [SerializeField] private bool _readKeyboardAndMouse = true;
 
         // Capture edges between physics steps. Input System actions can call Press/Release directly.
@@ -91,6 +91,7 @@ namespace Xingzhe.Player
             if (!_readKeyboardAndMouse)
                 return;
 
+#if ENABLE_LEGACY_INPUT_MANAGER
             if (Input.GetMouseButtonDown(0)) Press(PlayerCommand.Light);
             if (Input.GetMouseButtonDown(1)) Press(PlayerCommand.Heavy);
             if (Input.GetKeyDown(KeyCode.F)) Press(PlayerCommand.Guard);
@@ -101,6 +102,23 @@ namespace Xingzhe.Player
             if (Input.GetKeyDown(KeyCode.R) || Input.GetMouseButtonDown(2)) Press(PlayerCommand.Finisher);
             if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.C)) Press(PlayerCommand.Drink);
             if (Input.GetKeyDown(KeyCode.E)) Press(PlayerCommand.Interact);
+#else
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (mouse?.leftButton.wasPressedThisFrame == true) Press(PlayerCommand.Light);
+            if (mouse?.rightButton.wasPressedThisFrame == true) Press(PlayerCommand.Heavy);
+            if (mouse?.middleButton.wasPressedThisFrame == true || keys?.rKey.wasPressedThisFrame == true)
+                Press(PlayerCommand.Finisher);
+            if (keys == null)
+                return;
+            if (keys.fKey.wasPressedThisFrame) Press(PlayerCommand.Guard);
+            if (keys.fKey.wasReleasedThisFrame) Release(PlayerCommand.Guard);
+            if (keys.spaceKey.wasPressedThisFrame) Press(PlayerCommand.Dodge);
+            if (keys.qKey.wasPressedThisFrame) Press(PlayerCommand.FeintDrunk);
+            if (keys.qKey.wasReleasedThisFrame) Release(PlayerCommand.FeintDrunk);
+            if (keys.digit1Key.wasPressedThisFrame || keys.cKey.wasPressedThisFrame) Press(PlayerCommand.Drink);
+            if (keys.eKey.wasPressedThisFrame) Press(PlayerCommand.Interact);
+#endif
         }
 #endif
 
