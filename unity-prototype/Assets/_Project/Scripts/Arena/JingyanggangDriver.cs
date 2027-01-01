@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace Xingzhe.Arena
 {
-    public sealed class JingyanggangDriver : MonoBehaviour
+    public sealed partial class JingyanggangDriver : MonoBehaviour
     {
         public Transform Hero, Hand, Staff, Tiger, Head, Tail, View;
         private readonly Jingyanggang run = new Jingyanggang();
@@ -22,6 +22,7 @@ namespace Xingzhe.Arena
         {
             font = Font.CreateDynamicFontFromOSFont(new[]
                 { "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Arial" }, 20);
+            LoadJourney();
             Say("过了这冈，明儿就能见着哥哥了。");
         }
 
@@ -74,6 +75,14 @@ namespace Xingzhe.Arena
 #endif
             if (move.sqrMagnitude > 1) move = move.normalized;
             captionTime -= Time.deltaTime;
+            if (road != Road.Off || (journey.TigerClear && retry && run.Stage == ChapterStage.Forest))
+            {
+                if (road == Road.Off) { firstTiger=false; OpenRoad(); }
+                else UpdateRoad(move,use,more,retry);
+                if (road != Road.Duel) attack = dodge = false;
+                Follow();
+                return;
+            }
             if (run.Stage == ChapterStage.Lost && retry && run.Retry()) PlaceActors();
             if (run.Stage == ChapterStage.Forest || run.Stage == ChapterStage.Ascent)
             {
@@ -90,7 +99,18 @@ namespace Xingzhe.Arena
                     attack = dodge = false;
                 }
             }
-            var forward = Tiger.gameObject.activeSelf ? Hero.forward : Vector3.forward;
+            if (run.Stage == ChapterStage.Won)
+            {
+                firstTiger = journey.ClearTiger(inspected);
+                OpenRoad();
+                Persist();
+            }
+            Follow();
+        }
+
+        private void Follow()
+        {
+            var forward = road != Road.Off || Tiger.gameObject.activeSelf ? Hero.forward : Vector3.forward;
             var right = new Vector3(forward.z,0,-forward.x);
             View.position = Hero.position - forward*4 + right*.65f + Vector3.up*2.7f;
             View.forward = forward - Vector3.up*.29f;
@@ -227,7 +247,12 @@ namespace Xingzhe.Arena
         {
             var style = new GUIStyle(GUI.skin.box) { font = font, fontSize = Mathf.Clamp(Screen.width/50,13,22),
                 alignment = TextAnchor.MiddleCenter, wordWrap = true };
-            GUI.Box(new Rect(8,Screen.height-106,Screen.width-16,98),Prompt(),style);
+            int height = road == Road.Off ? 106 : 155;
+            string prompt = road == Road.Off ? Prompt() : RoadPrompt();
+            if (road == Road.Off && journey.TigerClear && run.Stage == ChapterStage.Forest)
+                prompt += "    Enter / Start 继续阳谷县";
+            GUI.Box(new Rect(8,Screen.height-height,Screen.width-16,height-8),prompt,style);
+            if (road != Road.Off) return;
             if (captionTime > 0 && run.Stage != ChapterStage.Lost && run.Stage != ChapterStage.Won)
                 GUI.Box(new Rect(8,8,Screen.width-16,60),caption,style);
         }
