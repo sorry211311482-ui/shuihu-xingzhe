@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《行者》· 快活林 3D 动作试玩版</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23A63429'/%3E%3Ctext x='16' y='23' font-size='20' font-family='serif' font-weight='bold' text-anchor='middle' fill='%23F3ECE0'%3E行%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../web-character-lab/vendor/three.module.js",
+        "three/addons/loaders/GLTFLoader.js": "../web-character-lab/vendor/GLTFLoader.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="stage" id="stage" data-drunk-tier="sober" data-sway="on">
+    <!-- 3D 渲染层 -->
+    <div class="canvas-mount" id="canvas-mount"></div>
+    <div class="viewport-fallback" id="viewport-fallback" hidden>
+      3D 引擎初始化失败，请确认从仓库根目录启动本地 HTTP 服务后访问 <code>/web-playable-demo/</code>。
+    </div>
+
+    <!-- 2D 火星/酒水/木屑粒子反馈层 -->
+    <canvas class="fx-canvas" id="fx-canvas" aria-hidden="true"></canvas>
+
+    <!-- 醉意屏边暖金/暗红微颤滤镜与命中闪光 -->
+    <div class="drunk-vignette" id="drunk-vignette" aria-hidden="true"></div>
+    <div class="hit-flash" id="hit-flash" aria-hidden="true"></div>
+
+    <!-- 顶部栏 -->
+    <header class="hud-top-bar">
+      <div class="brand-mark">
+        <span class="seal-chip" aria-hidden="true">行</span>
+        <span class="brand-title">快活林 · 醉打蒋门神</span>
+      </div>
+      <div class="top-utilities">
+        <button type="button" class="utility-btn" id="btn-lock" aria-pressed="true">锁定：开</button>
+        <button type="button" class="utility-btn" id="btn-sway" aria-pressed="true">醉晃：开</button>
+        <button type="button" class="utility-btn" id="btn-audio" aria-pressed="true">音效：开</button>
+        <button type="button" class="utility-btn" id="btn-restart-top">重开</button>
+      </div>
+    </header>
+
+    <!-- 中上方：蒋门神印章血条 / 架势 / 三阶段圆点 / 警惕 -->
+    <section class="hud-boss" id="hud-boss" aria-label="蒋门神状态">
+      <div class="boss-header">
+        <div class="boss-title-group">
+          <span class="boss-seal" aria-hidden="true">蒋</span>
+          <h1 class="boss-name">蒋忠（蒋门神）</h1>
+        </div>
+        <div class="boss-phases" aria-label="三阶段指示">
+          <span class="phase-dot active" data-phase="1" title="第一阶段：嚣张试探"></span>
+          <span class="phase-dot active" data-phase="2" title="第二阶段：暴怒摔跤"></span>
+          <span class="phase-dot active" data-phase="3" title="第三阶段：困兽拼命"></span>
+        </div>
+      </div>
+
+      <div class="boss-posture-wrap" aria-label="蒋门神架势槽">
+        <div class="boss-posture-track" id="boss-posture-track">
+          <div class="boss-posture-fill left" id="boss-posture-left"></div>
+          <div class="boss-posture-fill right" id="boss-posture-right"></div>
+        </div>
+      </div>
+
+      <div class="boss-hp-wrap" aria-label="蒋门神气血">
+        <div class="boss-hp-trail" id="boss-hp-trail"></div>
+        <div class="boss-hp-fill" id="boss-hp-fill"></div>
+      </div>
+
+      <div class="boss-meta">
+        <span class="boss-hp-num" id="boss-hp-text">1200 / 1200</span>
+        <span class="boss-suspicion">
+          <span class="suspicion-label">警惕</span>
+          <span class="suspicion-track">
+            <span class="suspicion-fill" id="boss-suspicion-fill"></span>
+          </span>
+          <span class="suspicion-val" id="boss-suspicion-text">0%</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- 中央危招红字印记 / 破防红点处决提示 / 浮动反馈词 -->
+    <section class="arena-center" aria-label="中央战斗提示">
+      <div class="danger-cue" id="danger-cue" role="alert" aria-live="assertive">
+        <span class="danger-arc"></span>
+        <span class="danger-seal">危</span>
+        <span class="danger-label" id="danger-label">铁山撞柱</span>
+      </div>
+
+      <div class="feint-chain-cue" id="feint-chain-cue">
+        <span class="feint-chain-badge">★ 识破窗口 · 速按 R 零延迟接「玉环步·鸳鸯脚」</span>
+      </div>
+
+      <div class="break-cue" id="break-cue">
+        <span class="break-dot"></span>
+        <span class="break-text">破防 · 按 R 处决</span>
+      </div>
+
+      <div class="callout-layer" id="callout-layer" aria-live="polite"></div>
+    </section>
+
+    <!-- 左下角：武松核心区（竖式酒葫芦 + 粗墨气血缓扣 + 胆气三珠） -->
+    <section class="hud-player" aria-label="武松状态">
+      <div class="gourd-module" id="gourd-module">
+        <svg class="gourd-svg" viewBox="0 0 88 128" role="img" aria-label="酒葫芦醉意液面">
+          <defs>
+            <clipPath id="gourd-clip">
+              <path d="M44 18 C36 18 33 24 33 32 C33 39 36 44 39 48 C27 54 16 69 16 89 C16 110 29 120 44 120 C59 120 72 110 72 89 C72 69 61 54 49 48 C52 44 55 39 55 32 C55 24 52 18 44 18 Z" />
+            </clipPath>
+            <linearGradient id="gourd-liquid-grad" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" id="liquid-stop-bottom" stop-color="#C8BFAA" />
+              <stop offset="100%" id="liquid-stop-top" stop-color="#ECE5D5" />
+            </linearGradient>
+          </defs>
+          <rect x="38" y="8" width="12" height="10" rx="2" fill="#5D3A24" stroke="#1E1712" stroke-width="2" />
+          <path
+            d="M44 18 C36 18 33 24 33 32 C33 39 36 44 39 48 C27 54 16 69 16 89 C16 110 29 120 44 120 C59 120 72 110 72 89 C72 69 61 54 49 48 C52 44 55 39 55 32 C55 24 52 18 44 18 Z"
+            fill="rgba(22, 18, 15, 0.84)"
+            stroke="#D9D0BE"
+            stroke-width="2.2"
+          />
+          <g clip-path="url(#gourd-clip)">
+            <rect id="gourd-liquid-rect" x="0" y="120" width="88" height="120" fill="url(#gourd-liquid-grad)" />
+            <path id="gourd-wave" d="M0 120 Q22 116 44 120 T88 120 L88 130 L0 130 Z" fill="#F6EFDD" fill-opacity="0.32" />
+          </g>
+          <!-- 刻度线 25 / 60 / 85 -->
+          <line x1="21" y1="94" x2="29" y2="94" stroke="rgba(20,17,14,0.65)" stroke-width="1.6" />
+          <line x1="17" y1="59" x2="26" y2="59" stroke="rgba(166,52,41,0.85)" stroke-width="2" />
+          <line x1="25" y1="33" x2="34" y2="33" stroke="rgba(20,17,14,0.75)" stroke-width="1.8" />
+          <!-- 红绳 -->
+          <path d="M35 48 Q44 53 53 48" fill="none" stroke="#A63429" stroke-width="4.2" stroke-linecap="round" />
+          <path d="M51 49 Q63 56 60 69" fill="none" stroke="#A63429" stroke-width="2.6" stroke-linecap="round" />
+          <path
+            d="M44 18 C36 18 33 24 33 32 C33 39 36 44 39 48 C27 54 16 69 16 89 C16 110 29 120 44 120 C59 120 72 110 72 89 C72 69 61 54 49 48 C52 44 55 39 55 32 C55 24 52 18 44 18 Z"
+            fill="none"
+            stroke="#D9D0BE"
+            stroke-width="2"
+          />
+        </svg>
+        <div class="gourd-readout">
+          <div class="drunk-tier-name" id="drunk-tier-name">清醒</div>
+          <div class="drunk-value" id="drunk-value">0</div>
+          <div class="gourd-charges" id="gourd-charges" aria-label="剩余酒葫芦口数">
+            <span class="charge-dot filled"></span>
+            <span class="charge-dot filled"></span>
+            <span class="charge-dot filled"></span>
+            <span class="charge-dot filled"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vitals-module">
+        <div class="vitals-top-row">
+          <span class="player-label">武松</span>
+          <span class="player-hp-num" id="player-hp-text">100 / 100</span>
+        </div>
+
+        <div class="player-hp-wrap" aria-label="武松气血与缓扣虚影">
+          <div class="player-hp-bleed" id="player-hp-bleed"></div>
+          <div class="player-hp-fill" id="player-hp-fill"></div>
+        </div>
+        <div class="bleed-indicator" id="bleed-indicator" hidden>
+          钝痛缓扣：<span id="bleed-value">0</span>（最低留 1）
+        </div>
+
+        <div class="courage-row" aria-label="三珠胆气">
+          <span class="courage-label">胆气</span>
+          <div class="courage-orbs">
+            <div class="courage-orb" data-slot="0"><span class="orb-fill"></span></div>
+            <div class="courage-orb" data-slot="1"><span class="orb-fill"></span></div>
+            <div class="courage-orb" data-slot="2"><span class="orb-fill"></span></div>
+          </div>
+          <span class="courage-val" id="courage-text">0</span>
+        </div>
+
+        <div class="tier-stats" id="tier-stats">伤 ×1.00 · 破 ×1.00 · 胆 ×1.00</div>
+        <div class="held-prop-pill" id="held-prop-pill">空手拳脚（靠近木凳/酒坛按 E 抄家伙）</div>
+      </div>
+    </section>
+
+    <!-- 中下方：武松双向扩散架势槽 -->
+    <section class="hud-player-posture" id="hud-player-posture" aria-label="武松架势槽">
+      <div class="posture-caption">武松架势</div>
+      <div class="player-posture-track">
+        <div class="player-posture-fill left" id="player-posture-left"></div>
+        <div class="player-posture-fill right" id="player-posture-right"></div>
+      </div>
+    </section>
+
+    <!-- 右上角：紧凑状态与实时战报 -->
+    <aside class="hud-log-panel" aria-label="战局状态与记录">
+      <div class="status-lines">
+        <span class="status-item" id="wet-status" hidden>酒缸湿滑区 12.0s（敌受重击/急停 +18 破架）</span>
+        <span class="status-item" id="boss-wet-status" hidden>蒋门神酒湿 5.0s（架势 ×1.15）</span>
+        <span class="status-item danger" id="hiccup-status" hidden>烂醉打嗝 48f（随后回落至 85）</span>
+      </div>
+      <ol class="combat-log" id="combat-log"></ol>
+    </aside>
+
+    <!-- 右下角：极简键位提示 -->
+    <aside class="key-hints" aria-label="键位提示">
+      <div class="hint-row"><kbd>WASD</kbd> 移动 <kbd>鼠标</kbd> 视角 <kbd>Tab</kbd> 锁定</div>
+      <div class="hint-row"><kbd>左键/J</kbd> 轻1~4连 <kbd>右键/K</kbd> 重/切手重</div>
+      <div class="hint-row"><kbd>F</kbd> 格挡/10f弹反 <kbd>Space</kbd> 醉步闪避</div>
+      <div class="hint-row"><kbd>按住Q</kbd> 佯醉→<kbd>Space/F</kbd>识破→<kbd>R</kbd> 鸳鸯脚</div>
+      <div class="hint-row"><kbd>C/1</kbd> 饮酒(+35HP/+28醉) <kbd>E</kbd> 抄凳/投酒坛</div>
+    </aside>
+
+    <!-- 开局遮罩 -->
+    <section class="overlay-screen" id="overlay-start" role="dialog" aria-modal="true" aria-label="开局界面">
+      <div class="overlay-card">
+        <div class="overlay-seal-row">
+          <span class="seal-chip large">行</span>
+          <span class="overlay-chapter">第三回 · 垂直切片 3D 可操作试玩</span>
+        </div>
+        <h2 class="overlay-title">快活林 · 醉打蒋门神</h2>
+        <p class="overlay-desc">
+          北宋快活林 22m × 18m 街心竞技场 · 60Hz 严格帧数博弈。饮酒入「酣畅」甜区、按住 <strong>Q</strong> 佯醉诱敌识破、零延迟接「玉环步·鸳鸯脚」，或砸破大酒缸铺设湿滑区、引蒋门神「铁山撞柱」一举破防！
+        </p>
+        <div class="overlay-tips">
+          <div><span>酒 · 胆 · 破</span>饮酒回血推高醉意；识破/鸳鸯脚泄醉 -20</div>
+          <div><span>场景博弈</span>2 口大酒缸（3m 湿滑）、2 根立柱（撞晕 42f）、木凳与酒坛</div>
+          <div><span>三阶段 Boss</span>蒋门神 P1→P2→P3，具备 Suspicion 警惕记忆</div>
+        </div>
+        <div class="overlay-actions">
+          <button type="button" class="primary-btn" id="btn-start" disabled>正在加载快活林 3D 资产…</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 胜利 / 战败重开遮罩 -->
+    <section class="overlay-screen" id="overlay-end" role="dialog" aria-modal="true" aria-label="结算界面" hidden>
+      <div class="overlay-card">
+        <div class="overlay-seal-row">
+          <span class="seal-chip large" id="end-seal">胜</span>
+          <span class="overlay-chapter" id="end-subtitle">快活林战报</span>
+        </div>
+        <h2 class="overlay-title" id="end-title">醉打蒋门神 · 大捷！</h2>
+        <p class="overlay-desc" id="end-desc">
+          武松贴身一记「玉环步·鸳鸯脚」将蒋门神踹翻在地，市井百姓齐声喝彩！
+        </p>
+        <dl class="stats-grid" id="end-stats"></dl>
+        <div class="overlay-actions">
+          <button type="button" class="primary-btn" id="btn-restart-end">再战快活林</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
