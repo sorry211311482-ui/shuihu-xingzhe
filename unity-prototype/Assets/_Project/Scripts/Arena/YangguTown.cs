@@ -96,7 +96,7 @@ namespace Xingzhe.Arena
             road=Road.Market;
             dropped.gameObject.SetActive(false);
             var step=journey.StreetStep;
-            EnterTown(step==Street.Entry ? 40 : step==Street.Crowd ? 49 :
+            EnterTown(step==Street.Entry ? 40 : step==Street.Crowd ? 48 :
                 step==Street.Warrant ? 12 : step>=Street.Door ? 72 : 57);
             holding=false;
             PlaceBowls();
@@ -177,7 +177,7 @@ namespace Xingzhe.Arena
                 if(use && z>=63 && z<=65 && journey.Deliver()) Persist();
             }
             bool next=step==Street.Entry ? z>=48 :
-                step==Street.Crowd ? z>=56 :
+                step==Street.Crowd ? z>=48 :
                 step==Street.Brother ? use && z>=56 : z>=71;
             if(!next) return;
             if(step==Street.Crowd)
@@ -187,7 +187,7 @@ namespace Xingzhe.Arena
             }
             if(step==Street.Entry)
             {
-                if(journey.AdvanceStreet(step)) Persist();
+                if(journey.AdvanceStreet(step)) { Persist(); BeginReunion(); }
                 return;
             }
             NextStreet();
@@ -199,7 +199,7 @@ namespace Xingzhe.Arena
             switch(journey.StreetStep)
             {
                 case Street.Entry: return "紫石街    沿青石路走向炊饼摊    Shift / 按下左摇杆 奔跑";
-                case Street.Crowd: return "街坊：打虎的武二郎来了！    武松抬手作揖。\n穿过人群，往前走。";
+                case Street.Crowd: return "穿过人群，往前走。";
                 case Street.Brother: return z<56 ? "回到前方饼摊旁" :
                     "E / A 接过炊饼担";
                 case Street.Carry:
