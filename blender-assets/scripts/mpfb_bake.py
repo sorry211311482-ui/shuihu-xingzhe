@@ -50,7 +50,7 @@ def raster(body, N):
     return pos.transpose(2, 0, 1)
 
 
-def bake(folder, key, base, rough, body=None, ws=True):
+def bake(folder, key, base, rough, body=None, ws=True, work=None):
     N = 2048 if body else 1024
     rng = np.random.default_rng(166)
 
@@ -88,6 +88,7 @@ def bake(folder, key, base, rough, body=None, ws=True):
             + 0.32 * g(z + 0.141, 0.019)
             + 0.21 * g(x, 0.024) * g(z + 0.076, 0.002)
         ) * face
+        png(work / "ao.png", 255 - ao * 43)
         lip = g(x, 0.023) ** 2 * g(z + 0.077, 0.009) * face
         v = 1 - ao + 0.062 * fine + 0.051 * mid + 0.047 * cloud
         # Dry skin, beard shadow and weathering, limited to exposed flesh.
@@ -115,7 +116,7 @@ def bake(folder, key, base, rough, body=None, ws=True):
         edge = 0.065 - 0.038 * sat((x - 0.045) / 0.03) - 0.129 * sat((y - 0.032) / 0.135) + mid * 0.002
         hair = sat((z - edge + 0.009) / 0.019)
         beard = (
-            sat((-0.055 - z + 1.65 * np.maximum(x - 0.035, 0)) / 0.035)
+            sat((-0.066 - z + 0.92 * np.maximum(x - 0.034, 0) + 0.002 * mid) / 0.044)
             * sat((z + 0.149) / 0.028)
             * sat((0.088 - y) * 37)
             * sat((x - 0.008) / 0.013)
@@ -132,8 +133,19 @@ def bake(folder, key, base, rough, body=None, ws=True):
                 (0.04 - y) * 28
             ) + 0.46 * sat((x - 0.43) * 13) * g(z + 0.57, 0.1)
             beard += fuzz * sat(fine - 0.48) * 0.74
+        ear = (
+            sat((x - 0.067) / 0.009)
+            * sat((y - 0.047) / 0.022)
+            * sat((0.134 - y) / 0.022)
+            * sat((0.041 - z) / 0.019)
+            * sat((z + 0.069) / 0.019)
+        )
+        ear = ear * ear * (3 - 2 * ear)
+        col *= 1 - (0.16 * ear * g(y - 0.087, 0.016) * g(z + 0.012, 0.024))[:, :, None]
+        beard *= 1 - ear
+        hair *= 1 - ear
         dark = sat(hair * (0.96 if ws else 0.72) + beard * (0.28 if ws else 0.71)) * sat(
-            0.88 + 0.26 * fine + 0.12 * mid
+            0.89 + 0.32 * fine + 0.046 * mid
         )
         col = col * (1 - dark[:, :, None]) + dark[:, :, None] * [23, 24, 26]
         scar = g(X + 0.048 - 0.32 * z, 0.0016) * g(z - 0.008, 0.03) * face
@@ -142,7 +154,21 @@ def bake(folder, key, base, rough, body=None, ws=True):
         if not ws:
             scar += g(z + 0.51 + 0.45 * (x - 0.49), 0.0028) * g(x - 0.49, 0.046)
         col += scar[:, :, None] * [41, 19, 14]
-        h = fine * 11 + mid * 10 + scar * 43 - ao * 54
+        # Skin-space eyebrows follow the orbital ridge; oblique fibers break up the edges.
+        t = sat((x - 0.009) / (0.058 if ws else 0.054))
+        arc = (0.012 if ws else 0.009) + (0.014 if ws else 0.016) * np.sin(t * 1.94) - 0.009 * t**6
+        width = (0.005 if ws else 0.0064) * (0.74 + 0.33 * np.sin(t * np.pi)) * (1 - 0.83 * t**4)
+        fiber = np.sin(3590 * x - 2850 * (z - arc) * (0.56 + 1.8 * t) + mid * 0.7)
+        brow = (
+            sat((width - abs(z - arc) + 0.0007 * fiber + 0.00035 * fine + 0.0012) / 0.002)
+            * sat((x - 0.009) / 0.004)
+            * sat(((0.067 if ws else 0.063) - x) / 0.004)
+            * face
+        )
+        col = col * (1 - brow[:, :, None]) + brow[:, :, None] * (
+            np.array([25, 19, 16]) + ((fiber * 7 + fine * 5)[:, :, None])
+        )
+        h = fine * 11 + mid * 10 + scar * 43 - ao * 54 + brow * (fiber * 14 + 16)
     else:
         i = np.arange(N, dtype="f") * np.pi / 2
         weave = np.sin(i[:, None] + mid * 0.25) * np.cos(i) + 0.4 * np.cos(i * 2)
@@ -159,6 +185,6 @@ def bake(folder, key, base, rough, body=None, ws=True):
             )[:, :, None]
         )
     save("BaseColor", col)
-    save("Roughness", rough * 255 + fine * 8 + mid * 12 + cloud * 8)
+    save("Roughness", rough * 255 + fine * 8 + mid * 12 + cloud * 8 + (brow * 56 if body else 0))
     dy, dx = np.gradient(h)
     save("Normal", np.stack((128 - dx, 128 - dy, 255 - (dx * dx + dy * dy) / 254), axis=2))

@@ -59,8 +59,20 @@ def load(names, fmt="blend"):
         (Q / (name + "_" + fmt + ".json")).write_text(json.dumps(data, indent=2))
         assert data["bones"] == 64 and bad == 0 and not data["missing"]
         assert abs(data["height"] - (1.8 if name == "wusong" else 2.08)) < 1e-4 and abs(min(zs)) < 1e-4
-        assert 20000 <= data["tris"] <= 50000 and data["dimensions"] == [1024, 2048]
-        assert data["maps"] == (24 if name == "wusong" else 21)
+        assert 20000 <= data["tris"] <= 50000 and data["dimensions"] == (
+            [1024, 2048] if fmt == "blend" else [512, 1024]
+        )
+        if fmt in ("glb", "fbx"):
+            assert 9 <= data["maps"] < (24 if name == "wusong" else 21)
+            assert Path(f).stat().st_size <= (8000000 if fmt == "glb" else 15000000)
+            for m in mats:
+                if not any(n.type == "TEX_IMAGE" for n in m.node_tree.nodes):
+                    continue
+                bs = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+                for key in ("Base Color", "Normal", "Roughness"):
+                    assert bs.inputs[key].is_linked, (m.name, key, fmt)
+        else:
+            assert data["maps"] == (24 if name == "wusong" else 21)
         if name == "wusong":
             assert "Socket_HipGourd" in data["socket"]
     return rigs
@@ -124,7 +136,7 @@ def singles():
             ("side", math.pi / 2),
             ("back", math.pi),
         ]:
-            if quick and key == "side":
+            if quick and key == "front":
                 continue
             if key == "face":
                 render(sc, n + "_" + key, (0, 0.068, eye.z - 0.012), 0.413, a)
@@ -207,9 +219,18 @@ for fmt in ("blend", "glb", "fbx"):
         r.location.x += -0.752 if i == 0 else 0.695
     sc = studio()
     render(sc, "pair_lineup" if fmt == "blend" else "glb_reimport_check", (0, 0.08, 1.04), 3.08, 0, True)
+    if fmt == "glb":
+        for i, r in enumerate(rigs):
+            eye = r.matrix_world @ r.data.bones["mixamorig:LeftEye"].head_local
+            x = r.location.x
+            r.location.x = 0
+            render(sc, names[i] + "_glb_face", (0, 0.068, eye.z - 0.012), 0.413, 0.12)
+            r.location.x = x
     if fmt == "blend":
         for i, r in enumerate(rigs):
             guard(r, 1 if not i else -1)
             r.rotation_euler.z = (1 if not i else -1) * 0.44
             r.location.x += 0.16 if not i else -0.16
         render(sc, "pair_posed", (0, 0, 1.01), 2.99, 0.04, True)
+
+        render(sc, "pair_posed_back", (0, 0, 1.01), 2.99, math.pi, True)

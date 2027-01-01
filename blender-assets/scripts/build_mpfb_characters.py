@@ -18,7 +18,7 @@ PROJECT_ROOT = SCRIPT_DIR.parent.parent
 OUT_BLEND_DIR = PROJECT_ROOT / "blender-assets" / "blend"
 
 import numpy as np
-import sys
+import sys, os, subprocess, tempfile
 from math import sin, cos, pi, exp, sqrt
 
 OUT = PROJECT_ROOT / "blender-assets/exports/mpfb_preview"
@@ -221,6 +221,9 @@ def _build_character(is_wusong: bool) -> dict[str, object]:
                         if off.length < 0.123:
                             v.co += off * (0.24 * sin(pi * t) ** 0.65)
         B.data.update()
+    global work
+    work = Path(tempdir) / name
+    work.mkdir()
     material("Dermis", (161, 108, 78) if W else (155, 101, 74), 0.68, body=B)
     B.data.materials.clear()
     B.data.materials.append(M["Dermis"])
@@ -269,7 +272,7 @@ def material(key, color, rough, body=None, flat=False):
     if key not in ("Dermis", "Edge", "Linen", "Pants"):
         prefix = key
     if prefix not in baked:
-        bake(TEX, prefix, color, rough, body, W)
+        bake(TEX, prefix, color, rough, body, W, work)
         baked.add(prefix)
     for i, (suffix, socket) in enumerate(
         [("BaseColor", "Base Color"), ("Roughness", "Roughness"), ("Normal", "Normal")]
@@ -435,36 +438,35 @@ def costume():
         ):
             rows.append(legrow(z, w, d, i * 0.67))
         grid("Gathered trousers", rows, "Pants", leg, repeats=(2, 2))
+
+        # Cloth and cords use the same fluted profile, with a groove under each wrap.
+        def calf(z, a, groove=True):
+            r = np.interp(
+                z,
+                [0.05, 0.12, 0.19, 0.29, 0.355, 0.402, 0.432],
+                [0.061, 0.061, 0.057, 0.071, 0.08, 0.079, 0.084],
+            )
+            r += 0.0018 * sin(7 * a + 4 * z) + 0.0014 * sin(5 * a - 13 * z)
+            if groove:
+                r -= 0.002 * max(cos((z - 0.104) * 2 * pi / 0.076 + s * a) for s in (-1, 1)) ** 6
+            return legpos(z * K) + Vector((r * sin(a), -1.07 * r * cos(a), 0)) * K
+
         grid(
             "Calf cloth",
-            [
-                legrow(z, w, w * 1.07, i * 0.23, 16)
-                for i, (z, w) in enumerate(
-                    [
-                        (0.05, 0.061),
-                        (0.12, 0.061),
-                        (0.19, 0.057),
-                        (0.29, 0.071),
-                        (0.355, 0.08),
-                        (0.402, 0.079),
-                        (0.432, 0.084),
-                    ]
-                )
-            ],
+            [[calf(z, a) for a in angles(24)] for z in np.linspace(0.054, 0.437, 36)],
             "Binding",
             leg,
         )
         for direction in (1, -1):
             points = []
-            for i in range(67):
-                a = direction * i * 2 * pi / 14
-                z = 0.097 + i * 0.00499
-                p = legpos(z * K)
-                r = K * (0.005 if direction == 1 else 0) + K * np.interp(
-                    z, [0.09, 0.18, 0.33, 0.426], [0.066, 0.063, 0.085, 0.089]
+            for i in range(101):
+                a = direction * i * 2 * pi / 24
+                z = 0.104 + i * 0.076 / 24
+                points.append(
+                    calf(z, a, False)
+                    + Vector((sin(a), -cos(a), 0)) * K * (0.0009 if direction == 1 else -0.0008)
                 )
-                points.append(p + Vector((r * sin(a), -1.07 * r * cos(a), 0)))
-            tube("Puttee ties", points, 0.005 * K, "Hide" if direction < 0 else "Binding", leg, 4)
+            tube("Puttee ties", points, 0.0042 * K, "Hide" if direction < 0 else "Binding", leg, 5)
 
         def shoe(z, w, l, y):
             return [
@@ -487,12 +489,12 @@ def costume():
             foot,
             cap=True,
         )
-        grid(
+        shoe_mesh = grid(
             "Cloth shoe",
             [
                 shoe(*row)
                 for row in [
-                    (0.024, 0.073, 0.154, -0.057),
+                    (0.027, 0.071, 0.151, -0.057),
                     (0.046, 0.074, 0.15, -0.058),
                     (0.064, 0.068, 0.145, -0.058),
                     (0.079, 0.061, 0.116, -0.035),
@@ -503,23 +505,22 @@ def costume():
             "Binding",
             foot,
         )
+        from mathutils.bvhtree import BVHTree
+
+        mesh = shoe_mesh.data
+        surface = BVHTree.FromPolygons(
+            [v.co + R.location for v in mesh.vertices], [p.vertices[:] for p in mesh.polygons]
+        )
         for j in range(3):
             for s in (-1, 1):
-                tube(
-                    "Cross lacing",
-                    [
-                        (
-                            F.x + K * 0.059 * t,
-                            F.y + K * (-0.141 + 0.036 * j + s * t * 0.032),
-                            K * (0.086 + 0.013 * j - 0.039 * t * t + 0.009 * s * t),
-                        )
-                        for t in np.linspace(-1, 1, 8)
-                    ],
-                    0.005 * K,
-                    "Hide",
-                    foot,
-                    6,
-                )
+                path = []
+                for t in np.linspace(-1, 1, 13):
+                    x = F.x + K * 0.058 * t
+                    y = F.y + K * (-0.139 + 0.029 * j + s * t * 0.017)
+                    hit, n, _, _ = surface.ray_cast((x, y, 0.22), (0, 0, -1))
+                    if hit is not None:
+                        path.append(hit + n * (0.002 + 0.0014 * s - 0.006 * abs(t) ** 5))
+                tube("Cross lacing", path, 0.0038 * K, "Hide", foot, 6)
         upper, lower, hand = [side + k for k in ("Arm", "ForeArm", "Hand")]
         A, E, F = map(joint, (upper, lower, hand))
 
@@ -547,12 +548,12 @@ def costume():
                 [
                     sleeve(t, r)
                     for t, r in [
-                        (-1.23, 0.039),
-                        (-1.08, 0.067),
-                        (-1, 0.083),
-                        (-0.8, 0.102),
-                        (-0.58, 0.096),
-                        (-0.4, 0.09),
+                        (-1.17, 0.033),
+                        (-1.06, 0.063),
+                        (-1, 0.079),
+                        (-0.8, 0.092),
+                        (-0.58, 0.087),
+                        (-0.4, 0.086),
                         (-0.3, 0.102),
                         (-0.23, 0.089),
                         (-0.15, 0.098),
@@ -604,8 +605,8 @@ def costume():
             [(K * w * sin(a), Y - K * d * cos(a), K * z) for a in angles(28)]
             for z, w, d in [
                 (0.884, 0.145, 0.105),
-                (0.938, 0.181, 0.113),
-                (1.023, 0.177, 0.128),
+                (0.938, 0.177, 0.105),
+                (1.023, 0.163, 0.119),
                 (1.082, 0.163, 0.121),
             ]
         ],
@@ -676,8 +677,8 @@ def torso(K, Y, Z):
                 y = Y / K - (d0 + f) * math.copysign(abs(cos(a)) ** q, cos(a)) + 0.016 * (1.04 - z) / 0.23
             if not W and 1.15 < z <= 1.29:
                 y -= (0.031 + 0.038 * sin(a) ** 2) * max(0, cos(a)) * min(1, (z - 1.15) / 0.134)
-            if not W and z >= 1.29:
-                y += 0.031 * max(0, -cos(a))
+            if not W and z >= 1.18:
+                y += 0.018 * max(0, -cos(a)) * min(1, (z - 1.18) / 0.11)
             zz = (
                 z
                 + 0.032 * abs(sin(a)) ** 160 * max(0, (0.9 - z) / 0.09)
@@ -701,82 +702,200 @@ def torso(K, Y, Z):
         left.append(row[0])
         right.append(row[-1])
     rows_hem = rows[0]
-    grid("Cross collar" if W else "Open coat", rows, "Linen", coat, False, repeats=(3, 2))
-    for sign, path in [(1, left), (-1, right)]:
-        if W:
-            path = path[18:]
-            if sign < 0:
-                path = [
-                    Vector((0.143, 0.017, 1.141)),
-                    Vector((0.118, -0.004, 1.16)),
-                    Vector((0.067, -0.026, 1.222)),
-                ] + path
-        border = []
-        for i, p in enumerate(path):
-            q = p.copy()
-            q.y -= 0.006 * K
-            if W and sign < 0:
-                q.y -= 0.009
-            if W and sign > 0 and i == 0:
-                q.x = -0.008
-            border.append(
-                [
-                    q + Vector((sign * K * t, -0.005 * K * sin(t * 86), 0.001))
-                    for t in [-0.006, 0, 0.018, 0.034]
-                ]
-            )
-        grid("Bound lapel", border, "Edge", coat, False, sign < 0)
-        tube("Lapel welt", [a[0] for a in border], 0.005 * K, "Linen", coat, 6)
-        if not W:
-            # Split armhole into front and back flanges and join at shoulder.
-            panel = []
-            for t in np.linspace(-1.71, 1.74, 15):
-                panel.append(
-                    [
-                        Vector(
-                            (
-                                sign * K * (0.123 - 0.066 * cos(t) + u * (0.063 + 0.091 * cos(t))),
-                                Y + K * (0.124 - 0.045 * u) * sin(t) + 0.014 + 0.015 * max(0, sin(t)),
-                                K * (1.359 + (0.237 - 0.069 * u) * cos(t) + 0.004 * sin(21 * u + t)),
-                            )
-                        )
-                        for u in np.linspace(0, 1, 9)
-                    ]
-                )
-            grid("Shoulder yoke", panel, "Linen", spine, False, sign < 0)
-            tube("Frayed edge", [r[-1] for r in panel], 0.006, "Edge", spine)
-            for i, r in enumerate(panel[1:-1]):
-                tube(
-                    "Raw thread",
-                    [r[-1], r[-1] + Vector((0.011 * sign, 0.006 * sin(i), -0.013 - 0.008 * sin(i)))],
-                    [0.003, 0.0006],
-                    "Edge",
-                    spine,
-                    4,
-                )
     if not W:
-        # Back yoke from collar to armholes, cupped over the trapezius.
-        rows = []
-        for z, w, d in [
-            (1.364, 0.148, 0.136),
-            (1.413, 0.171, 0.155),
-            (1.47, 0.192, 0.144),
-            (1.51, 0.193, 0.116),
-            (1.541, 0.18, 0.089),
-            (1.568, 0.16, 0.095),
-            (1.585, 0.117, 0.066),
-        ]:
-            rows.append(
-                [
+        # From the underarm up there are three panels with matching seam vertices.
+        # The back continues across the scapulae without overlapping shoulder patches.
+        rows = rows[:19]
+        base = rows[-1]
+
+        def shoulder(p):
+            side = "Left" if p.x > 0 else "Right"
+            f = min(1, max(0, (abs(p.x) / K - 0.092) / 0.118)) * min(1, max(0, (p.z / K - 1.30) / 0.18))
+            return {"Spine2": 1 - 0.55 * f, side + "Shoulder": 0.49 * f, side + "Arm": 0.06 * f}
+
+        def crest(i):
+            # Shoulder seam and curved rear neck opening.
+            if abs(i - 17) <= 6:
+                a = (i - 11) * pi / 12
+                return Vector((0.08 * cos(a), 0.122 + 0.069 * sin(a), 1.601 - 0.014 * sin(a))) * K
+            u = (abs(i - 17) - 6) / 11
+            return (
+                Vector(
                     (
-                        u * w * K,
-                        Y + K * (d - 0.043 * u * u + 0.004 * sin(17 * u + z * 11)),
-                        K * (z - 0.027 * u * u),
+                        (1 if i < 17 else -1) * (0.08 + 0.137 * u),
+                        0.122,
+                        1.601 - 0.081 * u + 0.004 * sin(pi * u),
                     )
-                    for u in np.linspace(-1, 1, 19)
-                ]
+                )
+                * K
             )
-        grid("Back yoke", rows, "Linen", spine, False, True)
+
+        back = [base[11:46]]
+        for z, d, w in [
+            (1.329, 0.147, 0.189),
+            (1.38, 0.161, 0.196),
+            (1.432, 0.155, 0.202),
+            (1.478, 0.143, 0.208),
+            (1.496, 0.106, 0.214),
+            (1.519, 0.059, 0.217),
+        ]:
+            row = []
+            for i in range(35):
+                u = (17 - i) / 17
+                x = w * u
+                y = 0.122 + d * (1 - 0.262 * u * u) + 0.003 * sin(17 * u + z * 8)
+                a = max(0, (z - 1.40) / 0.132)
+                p = Vector((x, y, z + 0.045 * a * (1 - u * u))) * K
+                p.x = p.x * (1 - 0.75 * a) + crest(i).x * 0.75 * a
+                p.y += 0.017 * K * a * (1 - u * u)
+                p.z += 0.019 * K * exp(-(((abs(p.x) / K - 0.096) / 0.066) ** 2)) * a
+                p.y += 0.018 * K * a * exp(-(((abs(p.x) / K - 0.096) / 0.066) ** 2))
+                row.append(p)
+            back.append(row)
+        back.append([crest(i) for i in range(35)])
+        grid("Vest back", back, "Linen", shoulder, False, repeats=(1.4, 1))
+        edges = []
+        fronts = []
+        for sign in (1, -1):
+            front = [base[:12] if sign == 1 else base[-12:][::-1]]
+            for z, w, x0, d in [
+                (1.329, 0.184, 0.103, 0.178),
+                (1.38, 0.193, 0.103, 0.176),
+                (1.43, 0.202, 0.098, 0.165),
+                (1.472, 0.208, 0.089, 0.146),
+                (1.497, 0.214, 0.082, 0.104),
+                (1.515, 0.217, 0.079, 0.061),
+            ]:
+                row = []
+                for i in range(12):
+                    u = i / 11
+                    x = x0 + (w - x0) * u
+                    y = 0.122 - d * (0.944 - 0.25 * u * u) + 0.002 * sin(15 * u + z * 7)
+                    row.append(Vector((sign * x, y, z + 0.053 * (1 - u) * max(0, (z - 1.385) / 0.145))) * K)
+                front.append(row)
+            front.append([crest(11 - i if sign == 1 else 23 + i) for i in range(12)])
+            grid("Vest front", front, "Linen", shoulder, False, sign < 0)
+            armhole = [r[-1] for r in front] + [r[0 if sign == 1 else -1] for r in back[-2::-1]]
+            tube("Rolled armhole", armhole, 0.007 * K, "Edge", shoulder, 8)
+            fronts.append(front)
+            edges.append([r[0 if sign == 1 else -1] for r in rows] + [r[0] for r in front[1:]])
+        left, right = edges
+        neck = back[-1][12:23]
+    else:
+        # Rounded neck and diagonal overlap tuck under the sash.
+        left = left[18:-2]
+        right = right[18:-2]
+        left[0].x = -0.008
+        right = [
+            Vector((0.143, 0.017, 1.141)),
+            Vector((0.118, -0.004, 1.16)),
+            Vector((0.067, -0.026, 1.222)),
+        ] + right
+        neck = [
+            Vector((0.065 * cos(a), 0.115 + 0.064 * sin(a), 1.564 - 0.006 * sin(a)))
+            for a in np.linspace(-0.53, pi + 0.53, 23)
+        ]
+    if W:
+        rows = rows[:-2]
+        for i in range(57):
+            t = i / 56
+            a = -0.53 + (pi + 1.06) * t
+            p = Vector((0.066 * cos(a), 0.115 + 0.065 * sin(a), 1.544 - 0.006 * sin(a)))
+            rows[-1][i] = p
+            rows[-2][i] = rows[-2][i].lerp(p, 0.35)
+        # Fold the top row up into the neck facing.
+        for i in range(57):
+            a = -0.53 + (pi + 1.06) * i / 56
+            rows[-1][i] = Vector((0.076 * cos(a), 0.115 + 0.075 * sin(a), 1.561 - 0.006 * sin(a)))
+            rows[-2][i].z -= 0.006
+    shell = grid("Cross collar" if W else "Open coat", rows, "Linen", coat, False, repeats=(3, 2))
+    # Weld the neckline seam and ease the yoke transition over both shoulder blades.
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = shell
+    shell.select_set(True)
+    if not W:
+        for part in bpy.context.scene.objects:
+            if part.name.startswith("Vest "):
+                part.select_set(True)
+        bpy.ops.object.join()
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=0.00002)
+    if not W:
+        seam = [v for v in bm.verts if not v.is_boundary and 1.24 < (v.co.z + R.location.z) / K < 1.362]
+        for _ in range(3):
+            bmesh.ops.smooth_vert(
+                bm, verts=seam, factor=0.48, use_axis_x=True, use_axis_y=True, use_axis_z=True
+            )
+    bm.to_mesh(shell.data)
+    bm.free()
+    # One uninterrupted facing, turned from front to side to nape.
+    route = left + neck + right[::-1]
+    border = []
+    for i, p in enumerate(route):
+        s = 1 if i < len(left) else -1
+        t = (i - len(left) + 1) / (len(neck) + 1)
+        a = pi * max(0, min(1, t))
+        if W:
+            a = (pi + 1.06) * max(0, min(1, t)) - 0.53
+        if t <= 0 or t >= 1:
+            a0 = a
+            a = 0 if s == 1 else pi
+            bend = max(0, 1 - min(abs(i - len(left) + 1), abs(i - len(left) - len(neck))) / 4)
+            a += bend * (a0 - a)
+        b = max(0, min(1, (p.z / K - 1.438) / 0.117))
+        out = Vector((cos(a), sin(a), 0))
+        normal = Vector((0, -1, 0)).lerp(out, b).normalized()
+        q = p + normal * (0.006 * K)
+        if not W:
+            # Keep the raised facing in front of the chest, following the rear yoke.
+            if 0 < t < 1:
+                q.y += K * 0.011 * sin(a) ** 2
+            else:
+                q.y -= K * 0.013 * max(0, min(1, (p.z / K - 1.29) / 0.12)) * (1 - 0.62 * b)
+                q.z += K * 0.006 * b
+
+        if W and s < 0:
+            q.y -= 0.009 * (1 - b)
+        tangent = out * (1 - b * 0.64) - Vector((0, 0, b * 0.96))
+        if not W:
+            idx = i if s == 1 else len(route) - 1 - i
+            if not 0 < t < 1 and idx >= 19:
+                r = fronts[0 if s == 1 else 1][idx - 18]
+                tangent = (r[3] - r[0]).normalized()
+                normal = Vector((0, -1, 0)).lerp(Vector((0, 0, 1)), max(0, (idx - 22) / 3)).normalized()
+                q = p + normal * (0.009 * K)
+            elif 0 < t < 1:
+                j = i - len(left) + 12
+                tangent = (back[-2][j] - p).normalized()
+                normal = Vector((0, 0.59, 0.81))
+                q = p + normal * 0.0055
+        border.append(
+            [
+                q + K * (tangent * d + normal * 0.004 * sin((d + 0.006) * 76))
+                for d in [-0.006, 0, 0.012, 0.026, 0.034]
+            ]
+        )
+    for _ in range(2 if W else 1):
+        border = (
+            [border[0]]
+            + [
+                [0.25 * a + 0.5 * b + 0.25 * c for a, b, c in zip(prev, cur, nxt)]
+                for prev, cur, nxt in zip(border, border[1:], border[2:])
+            ]
+            + [border[-1]]
+        )
+    if not W:
+        # Turn the outer lip in to meet the shoulder cloth rather than casting a gap.
+        for i, row in enumerate(border):
+            if len(left) - 4 <= i < len(left) + len(neck) + 4:
+                n = (row[-1] - row[-2]).cross(border[i + 1][-1] - border[i - 1][-1]).normalized()
+                if n.z < 0:
+                    n = -n
+                row[-1] -= 0.0035 * n
+    grid("Continuous facing", border, "Edge", coat, False, repeats=(1, 4))
+    tube("Lapel welt", [a[0] for a in border], 0.004 * K, "Linen", coat, 6)
+
     tube("Hem piping", rows_hem, 0.0036 * K, "Edge", coat, 5)
 
     # Belt backing, edge piping, two bias-cut wraps and asymmetric falling ends.
@@ -793,7 +912,7 @@ def torso(K, Y, Z):
         hips,
     )
     for z in (-0.05, 0.048):
-        tube("Belt welt", [belt(a, z, 0.004) for a in np.linspace(0, 2 * pi, 41)], 0.005 * K, "Hide", hips)
+        tube("Belt welt", [belt(a, z, 0.0065) for a in np.linspace(0, 2 * pi, 41)], 0.005 * K, "Hide", hips)
     if not W:
         for a in angles(20):
             oval("Hammered brass", belt(a, 0.007, 0.006), (0.011, 0.011, 0.011), "Brass", hips, 8, 5)
@@ -877,7 +996,7 @@ def torso(K, Y, Z):
                 [
                     belt(0.96 + s * 0.06, 0.044, -0.01),
                     anchor + Vector((s * 0.009, 0, 0)),
-                    anchor + Vector((0.028, -0.012, 0.001)),
+                    anchor + Vector((0.028, s * 0.012, 0.001)),
                     c + Vector((-0.025, s * 0.031, 0.117)),
                     c + Vector((0, s * 0.033, 0.073)),
                 ],
@@ -914,7 +1033,7 @@ def portrait():
         a = joint(bone)
         z = a.z - 0.0021
         x = s * (0.0358 if W else 0.0381)
-        y = a.y + 0.00065
+        y = a.y + (0.00065 if W else 0.00175)
         # Concentric rings share vertices at iris boundaries, avoiding coplanar discs.
         rows = []
         for t in (0.018, 0.14, 0.258, 0.38, 0.47, 0.52, 0.69, 0.9, 1.17, 1.47, 1.93, 2.55, 3.08):
@@ -939,25 +1058,6 @@ def portrait():
             8,
             4,
         )
-        for j in range(1):
-            path = []
-            r = []
-            for t in np.linspace(0, 1, 13):
-                xx = s * (0.011 + t * (0.054 if W else 0.049))
-                zz = (
-                    z
-                    + (0.012 if W else 0.009)
-                    + (0.012 if W else 0.014) * sin(t * 1.94)
-                    - 0.008 * t**6
-                    + 0.0034 * j
-                )
-                path.append((xx, skin(xx, zz) - 0.001, zz))
-                r.append(
-                    (0.0044 if W else 0.0052)
-                    * (0.3 + 0.8 * sin(pi * (t * 0.87 + 0.11)))
-                    * (1 - 0.78 * t**5)
-                )
-            tube("Brow", path, r, "Ink", head, 8)
         path = []
         for t in np.linspace(-1, 1, 13):
             xx = x + s * 0.014 * t
@@ -969,7 +1069,7 @@ def portrait():
                         skin(xx, zz),
                         y - 0.017 * sqrt(max(0, 1 - (t * 0.78) ** 2 - ((zz - z) / 0.016) ** 2)),
                     )
-                    - 0.0004,
+                    - (0.0004 if W else 0.00155),
                     zz,
                 )
             )
@@ -989,7 +1089,7 @@ def portrait():
         tube(
             "Swept hair",
             path,
-            [0.009, 0.01, 0.011, 0.011, 0.011, 0.01, 0.009, 0.008, 0.006, 0.004],
+            [0.008, 0.009, 0.009, 0.009, 0.01, 0.009, 0.008, 0.006, 0.005, 0.003],
             "Lock" if i % 5 == 0 else "Ink",
             head,
             5,
@@ -1004,7 +1104,7 @@ def portrait():
                     (s * 0.079, 0.051 + i * 0.007, 1.65),
                     (s * (0.073 + 0.002 * i), 0.05 + i * 0.006, 1.609 + 0.007 * sin(i)),
                 ],
-                [0.005, 0.005, 0.004, 0.0007],
+                [0.003, 0.0027, 0.0024, 0.0005],
                 "Ink",
                 head,
                 5,
@@ -1033,10 +1133,14 @@ def portrait():
         tube(
             "Coiled topknot",
             [
-                (0.038 * sin(a), 0.127 + 0.037 * cos(a), 1.793 + i * 0.0118 + 0.0073 * sin(a * 2 + i * 0.6))
+                (
+                    0.038 * sin(a),
+                    0.127 + 0.037 * cos(a),
+                    1.798 + i * 0.0124 + 0.0058 * sin(a * 2 + i * 0.35),
+                )
                 for a in np.linspace(0, 2 * pi, 17)
             ],
-            0.009,
+            0.0069,
             "Ink" if i % 3 else "Lock",
             head,
             5,
@@ -1049,7 +1153,7 @@ def portrait():
             [
                 [
                     (
-                        s * (0.009 + 0.033 * t) + u,
+                        s * (0.017 + 0.033 * t) + u,
                         0.22 + 0.012 * sin(t * 4),
                         1.743 - 0.145 * t + 0.012 * s * t,
                     )
@@ -1068,18 +1172,28 @@ def finish(name):
 
     bm = bmesh.new()
     bm.from_mesh(B.data)
+    # Compress only the hidden part of the trapezius under the thick yoke.
+    if not W:
+        for v in bm.verts:
+            x, y, z = B.matrix_world @ v.co
+            if y > 0.112 and z > 1.682:
+                f = exp(-(((abs(x) - 0.115) / 0.064) ** 2) - ((z - 1.787) / 0.067) ** 2) * min(
+                    1, (y - 0.112) / 0.049
+                )
+                v.co.z -= 0.021 * f
+                v.co.y -= 0.012 * f
 
     def covered(v):
         x, y, z = B.matrix_world @ v.co
         x = abs(x)
         if z < (0.99 if W else 1.18) and x < 0.35:
             return True
-        if not W and y > 0.147 and z < 1.814 and x < 0.199:
+        if not W and y > 0.16 and z < 1.545 and x < 0.142:
             return True
         if not W and x < 0.207 and z < 1.244:
             return True
 
-        if W and x < 0.325 and z < 1.505 and (x > 0.129 or y > 0.126 or z < 1.248):
+        if W and x < 0.325 and z < 1.505 and (x > 0.179 or y > 0.152 or z < 1.248):
             return True
         return False
 
@@ -1117,19 +1231,46 @@ def finish(name):
     bpy.ops.file.make_paths_relative()
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT_BLEND_DIR / (name + "_mpfb.blend")), compress=True)
     bpy.ops.export_scene.gltf(
-        filepath=str(OUT / (name + ".glb")),
+        filepath=str(work / (name + ".glb")),
         export_format="GLB",
         export_animations=False,
         export_extras=True,
     )
+    # Source .blend stays linked to the masters. Only change the in-memory export copy.
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+    subprocess.run(
+        ["python3", str(SCRIPT_DIR / "mpfb_pack.py"), str(work / (name + ".glb")), str(work), str(TEX)],
+        check=True,
+        env=env,
+    )
+    # Identical cloth maps share a single FBX Video node.
+    pool = {}
+    for m in M.values():
+        for node in m.node_tree.nodes:
+            if node.type != "TEX_IMAGE":
+                continue
+            stem = Path(node.image.filepath).stem
+            path = work / (stem + (".png" if stem.endswith("_Normal") else ".jpg"))
+            import hashlib
+
+            path = pool.setdefault((stem.split("_")[-1], hashlib.sha256(path.read_bytes()).digest()), path)
+            node.image = bpy.data.images.load(str(path), check_existing=True)
+            if not stem.endswith("_BaseColor"):
+                node.image.colorspace_settings.name = "Non-Color"
     bpy.ops.export_scene.fbx(
-        filepath=str(OUT / (name + ".fbx")),
+        filepath=str(work / (name + ".fbx")),
         add_leaf_bones=False,
         bake_anim=False,
         path_mode="COPY",
         embed_textures=True,
         use_mesh_modifiers=False,
     )
+
+    import shutil
+
+    assert (work / (name + ".fbx")).stat().st_size <= 15_000_000
+    for ext in (".glb", ".fbx"):
+        shutil.copyfile(work / (name + ext), OUT / (name + ext))
 
 
 if __name__ == "__main__":
@@ -1139,5 +1280,6 @@ if __name__ == "__main__":
 
     for p in (OUT, TEX, OUT_BLEND_DIR):
         p.mkdir(parents=True, exist_ok=True)
-    for w in (True, False):
-        _build_character(w)
+    with tempfile.TemporaryDirectory(prefix="mpfb_export_") as tempdir:
+        for w in (True, False):
+            _build_character(w)
