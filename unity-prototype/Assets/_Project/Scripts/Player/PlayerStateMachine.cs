@@ -1,6 +1,8 @@
 using System;
 using Xingzhe.Combat;
 using Xingzhe.Environment;
+using Xingzhe.Progression;
+using Xingzhe.Weapons;
 
 namespace Xingzhe.Player
 {
@@ -45,6 +47,8 @@ namespace Xingzhe.Player
         private bool _hitRewarded;
         private DrunkModifiers _attackModifiers;
         private PropDurability _weapon;
+        private WeaponStyle _attackStyle;
+        private int _healPerSip = 35;
         private IExecutionTarget _execution;
         private int _executionWindowId;
 
@@ -60,6 +64,8 @@ namespace Xingzhe.Player
         public float PendingBleed => _drunk.PendingBleed;
         public bool IsHiccupActive => _drunk.IsHiccupActive;
         public int GourdCharges { get; private set; } = 4;
+        public WeaponLoadout Loadout { get; private set; } = new WeaponLoadout();
+        internal event Action<WeaponStyle> Practiced;
         public bool HasTemporaryWeapon => _weapon != null;
         public PropKind? WeaponKind => _weapon?.Kind;
         public int SmashesRemaining => _weapon?.SmashesRemaining ?? 0;
@@ -145,6 +151,17 @@ namespace Xingzhe.Player
 
         public void ConsumeDrunk(float amount) => _drunk.ConsumeDrunk(amount);
 
+        internal void FillGourd(GourdUpgrade upgrade)
+        {
+            GourdCharges = upgrade.Capacity;
+            _healPerSip = upgrade.HealPerSip;
+        }
+
+        internal void SelectSecondary(WeaponStyle style) => Loadout = new WeaponLoadout(style);
+
+        public bool TrySwitchWeapon() => State == PlayerStateType.Locomotion &&
+            !HasTemporaryWeapon && !Hitstop.IsFrozen && Loadout.TrySwitch();
+
         public bool TryEquipWeapon(bool throwableOnly = false) =>
             TryEquipWeapon(new PropDurability(PropKind.Stool, throwableOnly));
 
@@ -163,6 +180,7 @@ namespace Xingzhe.Player
             if (State == PlayerStateType.Dead || Hitstop.ConsumeFrozenFrame())
                 return false;
 
+            Loadout.TickFrame();
             Hp = _drunk.Tick(FrameSeconds, Hp);
             Posture.TickDecay(FrameSeconds);
             AdvanceState();
@@ -214,7 +232,7 @@ namespace Xingzhe.Player
                     if (StateFrame == DrinkStartup)
                     {
                         GourdCharges--;
-                        Hp = Math.Min(MaxHp, Hp + 35f);
+                        Hp = Math.Min(MaxHp, Hp + _healPerSip);
                         AddDrunk(28f);
                     }
                     break;
@@ -378,6 +396,8 @@ namespace Xingzhe.Player
                 return;
 
             // Capture the acting tier before paying the move's drunk cost.
+            _attackStyle = !HasTemporaryWeapon && move >= PlayerMove.Light1 && move <= PlayerMove.Heavy
+                ? Loadout.Current : WeaponStyle.Unarmed;
             _attackModifiers = _drunk.Modifiers;
             _hasPoise = _attackModifiers.GrantsLowPoise ||
                 (attack.HasLowPoise && (int)Tier >= (int)attack.LowPoiseMinTier);
@@ -446,6 +466,12 @@ namespace Xingzhe.Player
 
         private DamageInfo BuildHit(PlayerAttack attack, float damage, float posture, int hitstop, float knockback)
         {
+            // A style trades direct damage against posture. Never change counter or prop data.
+            if (attack.Move >= PlayerMove.Light1 && attack.Move <= PlayerMove.Heavy)
+            {
+                if (_attackStyle == WeaponStyle.Staff) { damage *= 0.9f; posture *= 1.2f; }
+                if (_attackStyle == WeaponStyle.Blade) { damage *= 1.1f; posture *= 0.8f; }
+            }
             HitKind kind = HitKind.Normal;
             switch (attack.Move)
             {
@@ -492,10 +518,13 @@ namespace Xingzhe.Player
         private void ApplyHitFeedback()
         {
             Hitstop.Request(CurrentHit.hitstopFrames);
-            if (!_hitRewarded && Attack.CourageDelta > 0f)
+            if (!_hitRewarded)
             {
-                Courage.Add(Attack.CourageDelta);
                 _hitRewarded = true;
+                if (Attack.CourageDelta > 0f)
+                    Courage.Add(Attack.CourageDelta);
+                if (Attack.Move >= PlayerMove.Light1 && Attack.Move <= PlayerMove.Heavy && !HasTemporaryWeapon)
+                    Practiced?.Invoke(_attackStyle);
             }
         }
 

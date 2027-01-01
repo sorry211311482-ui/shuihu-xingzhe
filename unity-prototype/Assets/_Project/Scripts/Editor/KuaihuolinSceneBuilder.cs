@@ -108,8 +108,46 @@ namespace Xingzhe.Editor
             var transition = new SerializedObject(encounter);
             Assign(transition, "_tables", tables);
             Assign(transition, "_brokenVats", brokenVats);
+            AddOpening(arena, hero, transition);
             transition.ApplyModifiedPropertiesWithoutUndo();
             AddView(hero, encounter);
+        }
+
+        private void AddOpening(Transform arena, Transform hero, SerializedObject encounter)
+        {
+            // Planar contact in the prologue. Decorative proxies have no physics drivers.
+            var guards = new Transform[2];
+            for (int i = 0; i < guards.Length; i++)
+            {
+                var guard = Group(arena, i == 0 ? "护院拳手" : "持凳护院", default);
+                Part(guard, "短褐", PrimitiveType.Capsule, new Vector3(0f, 0.75f, 0f),
+                    new Vector3(0.7f, 1.5f, 0.7f), i == 0 ? Timber : Red);
+                Part(guard, "头", PrimitiveType.Sphere, new Vector3(0f, 1.6f, 0f),
+                    new Vector3(0.45f, 0.45f, 0.45f), Linen);
+                if (i == 1)
+                    Part(guard, "木凳", PrimitiveType.Cube, new Vector3(0.42f, 1f, 0.35f),
+                        new Vector3(1.1f, 0.14f, 0.4f), Gold);
+                guard.gameObject.SetActive(false);
+                guards[i] = guard;
+            }
+            Assign(encounter, "_guards", guards);
+            Transform stool = Furniture(arena, "护院掉落木凳", default, false);
+            stool.gameObject.SetActive(false);
+            Field(encounter, "_droppedStool").objectReferenceValue = stool;
+            var bowls = new Transform[3];
+            Part(arena, "酒肆长案", PrimitiveType.Cube, new Vector3(-1.6f, 0.5f, -3.5f),
+                new Vector3(1.8f, 1f, 0.7f), Timber);
+            for (int i = 0; i < bowls.Length; i++)
+                bowls[i] = Part(arena, "烈酒 " + (i + 1), PrimitiveType.Cylinder,
+                    new Vector3(-2.1f + i * 0.5f, 1.09f, -3.5f), new Vector3(0.34f, 0.18f, 0.34f), Gold).transform;
+            Assign(encounter, "_bowls", bowls);
+            var staff = Part(hero, "哨棒", PrimitiveType.Cylinder, new Vector3(0.5f, 1f, 0.2f),
+                new Vector3(0.065f, 2f, 0.065f), Timber);
+            var blade = Part(hero, "戒刀", PrimitiveType.Cube, new Vector3(0.5f, 1.25f, 0.2f),
+                new Vector3(0.09f, 0.82f, 0.04f), Stone);
+            staff.SetActive(false);
+            blade.SetActive(false);
+            Assign(encounter, "_weapons", new[] { staff.transform, blade.transform });
         }
 
         // Keep imported coordinates, materials and prefab linkage below a metre-space gameplay root.

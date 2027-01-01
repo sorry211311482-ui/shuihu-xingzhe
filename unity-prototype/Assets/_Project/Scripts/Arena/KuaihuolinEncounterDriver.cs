@@ -4,7 +4,9 @@ using Xingzhe.Boss;
 using Xingzhe.Combat;
 using Xingzhe.Player;
 using Xingzhe.Presentation;
+using Xingzhe.Progression;
 using Xingzhe.UI;
+using Xingzhe.Weapons;
 
 namespace Xingzhe.Arena
 {
@@ -16,6 +18,12 @@ namespace Xingzhe.Arena
     {
         [SerializeField] private Transform[] _tables = Array.Empty<Transform>();
         [SerializeField] private Transform[] _brokenVats = Array.Empty<Transform>();
+        [SerializeField] private Transform[] _guards = Array.Empty<Transform>();
+        [SerializeField] private Transform[] _bowls = Array.Empty<Transform>();
+        [SerializeField] private Transform[] _weapons = Array.Empty<Transform>();
+        [SerializeField] private Transform _droppedStool = null;
+        private const string SaveKey = "Xingzhe.Kuaihuolin.Progression.v1";
+        private PlayerSaveData _save;
         [SerializeField] private bool _drunkSwayEnabled = true;
         [SerializeField] private bool _reducedMotion = false;
         private JiangMenshenDriver _boss;
@@ -30,7 +38,8 @@ namespace Xingzhe.Arena
         public KuaihuolinEncounter Encounter { get; private set; }
         public bool ReducedMotion => _reducedMotion;
         // A cue or RoundReset can arrive before LateUpdate publishes the dirty snapshot.
-        public HudViewState Hud => CombatHudPresenter.Present(
+        public HudViewState Hud => CombatHudPresenter.Present(Encounter.Opening != null &&
+            Encounter.Opening.Stage != OpeningStage.Boss ? Encounter.Opening.Capture() :
             CombatHudPresenter.Capture(Encounter.Player, Encounter.Boss), _drunkSwayEnabled, _reducedMotion);
         public event Action<HudViewState> HudChanged;
 
@@ -44,10 +53,13 @@ namespace Xingzhe.Arena
             _playerBox = _player.GetComponent<HitboxController>();
             _bossBox = _boss.GetComponent<HitboxController>();
             _playerBox.ResolveDuel = _bossBox.ResolveDuel = ResolveDuel;
-            Encounter = new KuaihuolinEncounter(_player.Machine, _boss.Machine, sceneDriven: true);
+            // Older scenes have no guard bindings and retain their direct duel entry point.
+            if (_guards.Length == 2 && _guards[0] != null && _guards[1] != null)
+                _save = PlayerSaveData.FromJson(PlayerPrefs.GetString(SaveKey, ""));
+            Encounter = new KuaihuolinEncounter(_player.Machine, _boss.Machine, sceneDriven: true, save: _save);
             Encounter.Cues.Emitted += ApplyCue;
             Encounter.RoundReset += BindRound;
-            Encounter.Finished += CloseHitboxes;
+            Encounter.Finished += FinishRound;
             _player.SnapshotChanged += PublishHud;
             BindRound();
         }
@@ -58,7 +70,7 @@ namespace Xingzhe.Arena
                 return;
             Encounter.Cues.Emitted -= ApplyCue;
             Encounter.RoundReset -= BindRound;
-            Encounter.Finished -= CloseHitboxes;
+            Encounter.Finished -= FinishRound;
             Encounter.Unsubscribe();
             if (_playerBox != null) _playerBox.ResolveDuel = null;
             if (_bossBox != null) _bossBox.ResolveDuel = null;
@@ -78,6 +90,9 @@ namespace Xingzhe.Arena
                 if (debris != null) debris.gameObject.SetActive(false);
             _player.BindRound(Encounter);
             _boss.BindRound(Encounter);
+            if (Encounter.InOpening)
+                Encounter.Player.ExecutionTarget = null;
+            SyncChapter();
         }
 
         private static void Place(Transform actor, ArenaPoint point, float yaw)
@@ -102,10 +117,21 @@ namespace Xingzhe.Arena
             }
         }
 
-        private void CloseHitboxes(EncounterOutcome outcome)
+        private void FinishRound(EncounterOutcome outcome)
         {
             _playerBox.Close();
             _bossBox.Close();
+            if (_save == null)
+                return;
+            try
+            {
+                PlayerPrefs.SetString(SaveKey, _save.ToJson());
+                PlayerPrefs.Save();
+            }
+            catch (PlayerPrefsException error)
+            {
+                Debug.LogWarning("本次成长仅保留在内存中。 " + error.Message);
+            }
         }
 
         private void ApplyCue(CombatCueEvent cue)
@@ -177,6 +203,42 @@ namespace Xingzhe.Arena
             Vector3 p = _player.transform.position;
             Vector3 b = _boss.transform.position;
             Encounter.BeginFrame(new ArenaPoint(p.x, p.z), new ArenaPoint(b.x, b.z));
+            if (Encounter.OpeningFrame && !Encounter.InOpening && !Encounter.IsComplete)
+                Encounter.Player.ExecutionTarget = _boss;
+            SyncChapter();
+        }
+
+        private void SyncChapter()
+        {
+            WusanguowangOpening opening = Encounter.Opening;
+            if (opening == null)
+                return;
+            for (int i = 0; i < _bowls.Length; i++)
+                _bowls[i].gameObject.SetActive(opening.InShops && i >= opening.Bowls);
+            for (int i = 0; i < _guards.Length; i++)
+            {
+                bool active = opening.Guard != null && opening.Guard.HasStool == (i == 1);
+                _guards[i].gameObject.SetActive(active);
+                if (!active)
+                    continue;
+                ArenaPoint at = opening.GuardPosition;
+                _guards[i].position = new Vector3(at.X, 0f, at.Z);
+                Vector3 toward = _player.transform.position - _guards[i].position;
+                if (toward.sqrMagnitude > 0.001f)
+                    _guards[i].forward = toward.normalized;
+            }
+            if (_droppedStool != null)
+            {
+                _droppedStool.gameObject.SetActive(Encounter.HasDroppedStool);
+                ArenaPoint drop = Encounter.StoolDrop;
+                _droppedStool.position = new Vector3(drop.X, 0f, drop.Z);
+            }
+            for (int i = 0; i < _weapons.Length; i++)
+            {
+                WeaponStyle style = i == 0 ? WeaponStyle.Staff : WeaponStyle.Blade;
+                _weapons[i].gameObject.SetActive(!Encounter.Player.HasTemporaryWeapon &&
+                    Encounter.Player.Loadout.Current == style);
+            }
         }
 
         private void MovePlayer()
@@ -186,6 +248,11 @@ namespace Xingzhe.Arena
                 return;
             Transform actor = _player.transform;
             Vector3 facing = _boss.transform.position - actor.position;
+            if (Encounter.Opening?.Guard != null)
+            {
+                ArenaPoint guard = Encounter.Opening.GuardPosition;
+                facing = new Vector3(guard.X, 0f, guard.Z) - actor.position;
+            }
             facing.y = 0f;
             if (facing.sqrMagnitude > 0.001f)
                 actor.forward = facing.normalized;

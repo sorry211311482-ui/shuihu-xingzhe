@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Xingzhe.Arena;
 using Xingzhe.Environment;
+using Xingzhe.Weapons;
 
 namespace Xingzhe.UI
 {
@@ -29,6 +30,8 @@ namespace Xingzhe.UI
         private readonly Image[] _phases = new Image[3];
         private Text _playerLabel, _pain, _courage, _drink, _weapon;
         private Text _bossLabel, _bossStats, _suspicion;
+        private Text _chapter;
+        private string _chapterLine;
         private GameObject _danger, _execute;
 
         public HudRuntimeState State { get; } = new HudRuntimeState();
@@ -122,6 +125,9 @@ namespace Xingzhe.UI
 
         private void OnRoundReset()
         {
+            _chapterLine = null;
+            _chapter.transform.parent.gameObject.SetActive(_encounter.Opening != null);
+            DrawChapter();
             State.Reset(_driver.Hud);
             Draw(State.View);
         }
@@ -140,7 +146,41 @@ namespace Xingzhe.UI
             if (_encounter == null && _driver != null && _driver.Encounter != null)
                 Bind();
             State.Tick(Time.unscaledDeltaTime);
+            DrawChapter();
             Animate();
+        }
+
+        private void DrawChapter()
+        {
+            WusanguowangOpening opening = _encounter?.Opening;
+            if (opening == null)
+                return;
+            CombatRating rating = _encounter.Rating;
+            WeaponLoadout kit = _encounter.Player.Loadout;
+            string line;
+            if (rating.Title != null)
+            {
+                if (_chapterLine == rating.Title)
+                    return;
+                _chapterLine = rating.Title;
+                _chapter.text = $"{rating.Title}    喝彩 {rating.Cheers}    弹反 {rating.Parries}    识破 {rating.FeintCounters}    " +
+                    $"破缸 {rating.BrokenVats}    撞柱 {rating.PillarStuns}    {rating.ElapsedSeconds:0.0} 秒    Enter 重开";
+                return;
+            }
+            if (opening.InShops)
+                line = kit.Secondary == WeaponStyle.Staff
+                    ? "C 饮一碗    E 进场    2 哨棒（已选）    3 戒刀"
+                    : "C 饮一碗    E 进场    2 哨棒    3 戒刀（已选）";
+            else if (_encounter.Player.HasTemporaryWeapon)
+                line = "重击挥砸    E 投掷";
+            else if (kit.StaffBroken)
+                line = "哨棒已折    拳脚";
+            else if (kit.Current != WeaponStyle.Unarmed)
+                line = kit.Current == WeaponStyle.Staff ? "哨棒    Tab 收棒" : "戒刀    Tab 收刀";
+            else
+                line = kit.Secondary == WeaponStyle.Staff ? "拳脚    Tab 哨棒" : "拳脚    Tab 戒刀";
+            if (_chapterLine != line)
+                _chapter.text = _chapterLine = line;
         }
 
         private void Draw(HudViewState view)
@@ -162,9 +202,11 @@ namespace Xingzhe.UI
             string weapon = view.WeaponKind == PropKind.WineJar ? "酒坛" : "木凳";
             _weapon.text = view.HasTemporaryWeapon ? $"{weapon}  {view.SmashesRemaining}/3   E 投掷" : "";
 
-            _bossLabel.text = $"{view.BossName}    P{view.BossPhase}";
-            _bossStats.text = $"气血  {view.BossHp:0} / {view.BossMaxHp:0}       架势  {view.BossPosture:0} / {view.BossPostureMax:0}";
-            _suspicion.text = $"警惕  {view.Suspicion * 100f:0}%";
+            _bossLabel.text = view.BossPhase > 0 ? $"{view.BossName}    P{view.BossPhase}" : view.BossName;
+            _bossStats.text = view.BossMaxHp > 0
+                ? $"气血  {view.BossHp:0} / {view.BossMaxHp:0}       架势  {view.BossPosture:0} / {view.BossPostureMax:0}"
+                : $"烈酒  {_encounter?.Opening?.Bowls ?? 0} / 3     醉意  {view.Drunk:0}     可直接进场";
+            _suspicion.text = view.BossPhase > 0 ? $"警惕  {view.Suspicion * 100f:0}%" : "";
             _suspicion.color = Tint(view.SuspicionColor);
             Span(_bossHp, 0f, view.BossHpFill);
             Span(_bossPosture, 0.5f - view.BossPostureFill * 0.5f, 0.5f + view.BossPostureFill * 0.5f);
@@ -204,6 +246,9 @@ namespace Xingzhe.UI
             scaler.referenceResolution = new Vector2(1440, 840);
 
             Transform root = _canvas.transform;
+            var chapter = Panel(root, "回目", 0.5f, 0.70f, 0, 0, 880, 40, Ink);
+            _chapter = Label(chapter, "回目提示", 0, 0, 860, 18, Linen, TextAnchor.MiddleCenter);
+            chapter.gameObject.SetActive(false);
             var boss = Panel(root, "蒋门神", 0.5f, 1f, 0, -64, 620, 100, Ink);
             _bossLabel = Label(boss, "首领", -55, 29, 468, 20, Linen);
             for (int i = 0; i < 3; i++)

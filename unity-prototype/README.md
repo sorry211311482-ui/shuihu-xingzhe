@@ -4,9 +4,9 @@
 
 ## 第一次打开
 
-1. 在 Unity Hub 的 **Installs** 安装 [Unity 2022.3.62f3 LTS](https://unity.com/releases/editor/whats-new/2022.3.62f3)。在 **Projects → Add → Add project from disk** 选择本 README 所在的 `unity-prototype/`。等 Package Manager 解析完成和脚本编译结束。首次打开需联网，编辑器会生成其余默认设置与资源元数据。
-2. 使用 **Unity 6 LTS** 时，建议在独立检出中打开，让 Hub 用目标编辑器升级工程。清单以 2022.3 为基线，升级后在 **Window → Package Manager** 检查编辑器配套的 URP、Unity UI、Test Framework 和 Input System。Unity 6 使用相应版本的核心包，详见 [Unity 核心包说明](https://docs.unity3d.com/6000.0/Documentation/Manual/pack-core.html)。勿在同一副本来回降级。
-3. 若提示启用新输入后端，确认后重启编辑器。可在 **Edit → Project Settings → Player → Other Settings → Active Input Handling** 选择新版、旧版或 Both。Both 只采样一次，优先旧接口。详见 [Input System 安装说明](https://docs.unity3d.com/Packages/com.unity.inputsystem@1.11/manual/Installation.html)。
+1. 在 Unity Hub 的 **Installs** 安装 [Unity 6000.7.1f1](https://unity.com/releases/editor/whats-new/6000.7.1f1)。在 **Projects → Add → Add project from disk** 选择本 README 所在的 `unity-prototype/`。首次打开需联网，等 Package Manager 解析和脚本编译完成。
+2. 脚本以 Unity 6000.x 为兼容目标。工程锁定 6000.7.1f1 和 [6000.7 配套核心包](https://docs.unity.com/en-us/engine/6000.7/manual/packages-list/packages-all/pack-core)。使用其他 6000.x 时请在独立副本中匹配该编辑器的 URP、uGUI、Input System 与 Test Framework 版本，并重新跑 EditMode。战斗命中去重使用会话内整数 ID，避开 6000.7 已移除的 [GetInstanceID](https://docs.unity.com/en-us/engine/6000.7/script-reference/unityengine/object/getinstanceid)。
+3. 如提示启用新输入后端，确认后重启编辑器。可在 **Edit → Project Settings → Player → Other Settings → Active Input Handling** 选新版、旧版或 Both。Both 只采样一次，优先旧接口。详见 [Input System](https://docs.unity3d.com/Packages/com.unity.inputsystem@6.7/manual/index.html)。
 4. 清单包含 URP。灰盒使用当前渲染管线的基础材质，仓库未预设管线资产。需要 URP 渲染时，先用 **Assets → Create → Rendering → URP Asset (with Universal Renderer)** 创建管线与 Renderer，再将管线资产指定到 **Project Settings → Graphics**，同时检查 **Quality** 没有覆盖该选择。切换管线后再导入和搭建。
 
 ## 导入与开局
@@ -14,10 +14,13 @@
 1. 退出播放模式，执行 **Xingzhe → Import Blender Exports**。菜单读取 `../blender-assets/exports/manifest.json`，逐项核对 FBX 路径和字节数，将匹配项复制到 `Assets/_Project/Models/`。门楼会一并导入可用的酒旗和匾额 PNG。重复导入会更新同名副本并保留其 .meta，请将手工修改的模型另存。源文件缺失或大小异常时跳过该项，保留已导入的副本。检查 Console 的导入计数和警告。
 2. 执行 **Xingzhe → Build Kuaihuolin Greybox Scene**。按提示保存现有场景。菜单生成新的未保存场景，按对象优先选择 Unity 中可用的模型，缺少网格或必需碰撞体时独立回退灰盒。更换模型后重新执行搭建命令。
 3. 用 **File → Save As** 保存到 `Assets/_Project/Scenes/Kuaihuolin.unity`，必要时新建目录。点击 **Play** 并聚焦 Game 视图。按需在 Build Settings 或 Build Profiles 中添加已保存的场景。初始场景列表为空。
-4. 查看 HUD、听危招梆子、试一次弹反、砸缸和重开。若需减少震屏与呼吸动效，勾选蒋门神根对象上 `KuaihuolinEncounterDriver` 的 **Reduced Motion**。中文显示优先使用系统字体，缺字时请安装思源黑体或 Noto Sans CJK SC 等支持中文的字体。
+4. 使用新菜单重建的场景从「无三不过望」开场。旧场景没有护院绑定，保留直接决战入口。若需减少震屏与呼吸动效，勾选蒋门神根对象上 `KuaihuolinEncounterDriver` 的 **Reduced Motion**。中文显示优先使用系统字体，缺字时请安装思源黑体或 Noto Sans CJK SC 等支持中文的字体。
 
 | 操作 | 键鼠 |
 | --- | --- |
+| 开场饮一碗、结束饮酒进场 | C 或 1、E |
+| 开场选随身兵器 | 2 哨棒、3 戒刀 |
+| 战斗中拳脚与随身兵器切换 | Tab |
 | 自动面向对手，移动 | W A S D |
 | 轻击、重击 | 鼠标左键、右键 |
 | 格挡或弹反、闪避 | F、空格 |
@@ -27,9 +30,16 @@
 | 鸳鸯脚或红点处决 | R 或鼠标中键 |
 | 胜负已定后重开 | Enter |
 
+## 第三回流程与灰盒参数
+
+- 长案上的三碗烈酒可跳过，醉意依次为 0、20、40、56，不扣葫芦。按 E 开战，依次迎战拳手与持凳护院。护院使用平面距离判定，破防后在 2 米内按 R 处决。第二人倒下后原地掉落木凳，自动补满葫芦并进入蒋门神三阶段战。气血、醉意、胆气和临时兵器沿用。
+- 开场选择一件兵器。徒手与兵器切换有 12 个非冻结帧冷却，持有临时道具时先投掷。普通轻重击使用哨棒时伤害 ×0.9、破架 ×1.2，戒刀则为 ×1.1、×0.8。断棒回拳脚是后续剧情调用的接口。
+- 每次普通轻重击确认命中为对应熟练度加 1 点，每 10 点一级，上限 10 级。胜负结算将三维成长 JSON 写入本机 PlayerPrefs 的 `Xingzhe.Kuaihuolin.Progression.v1`。损坏或不兼容时使用默认值。首通第三回解锁 `wusong_drunken_sidestep` 并升级一次葫芦，重打不会重复发放。五回各预留一个解锁 ID，未加入额外动画。葫芦三档为 4 口 / 35 HP、5 口 / 40 HP、6 口 / 45 HP。
+- 计时从开场开始，包含顿帧。喝彩度为弹反 ×6、识破 ×12、破缸 ×8、撞柱 ×14 之和，加上 20 分时间奖励（每满 30 秒减 1，最低 0），总分上限 100。胜利时 80 分起评「打虎英雄」，45 分起评「饮酒豪侠」，其余为「过关行者」。战败为「醉卧沙场」。
+
 ## 跑 EditMode 测试
 
-打开 **Window → General → Test Runner → EditMode → Run All**。检查 `Xingzhe.Core.EditModeTests` 中包 1～5 的五个测试类。清单契约测试需要完整的仓库导出目录，包括 10 个源 FBX。测试读取源文件，不会执行导入菜单。缺模型时仍能玩灰盒，真实清单测试会报告缺失项。
+打开 **Window → General → Test Runner → EditMode → Run All**。检查 `Xingzhe.Core.EditModeTests` 中包 1～6 的全部测试类。清单契约测试需要完整的仓库导出目录，包括 10 个源 FBX。测试读取源文件，不会执行导入菜单。缺模型时仍能玩灰盒，真实清单测试会报告缺失项。
 
 批处理示例从仓库根目录执行。先关闭正在使用同一工程的编辑器，将 `UNITY_EDITOR` 指向本机 Unity 可执行文件。
 
