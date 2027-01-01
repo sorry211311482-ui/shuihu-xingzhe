@@ -2,6 +2,9 @@ using System;
 
 namespace Xingzhe.Combat
 {
+    // Contact semantics must survive hitstop and a synchronous change of the attacker's state.
+    public enum HitKind { Normal, Heavy, FeintCounter, Parry, Launch }
+
     public readonly struct DamageInfo
     {
         public readonly float damage;
@@ -12,6 +15,7 @@ namespace Xingzhe.Combat
         public readonly float knockbackDistance;
         public readonly int attackerId;
         public readonly bool forcesStagger;
+        public readonly HitKind kind;
 
         public DamageInfo(
             float damage,
@@ -21,7 +25,8 @@ namespace Xingzhe.Combat
             int hitstopFrames = 0,
             float knockbackDistance = 0f,
             int attackerId = 0,
-            bool forcesStagger = false)
+            bool forcesStagger = false,
+            HitKind kind = HitKind.Normal)
         {
             ValidateAmount(damage, nameof(damage));
             ValidateAmount(postureDamage, nameof(postureDamage));
@@ -37,6 +42,7 @@ namespace Xingzhe.Combat
             this.knockbackDistance = knockbackDistance;
             this.attackerId = attackerId;
             this.forcesStagger = forcesStagger;
+            this.kind = kind;
         }
 
         private static void ValidateAmount(float value, string parameterName)
