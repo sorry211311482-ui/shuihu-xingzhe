@@ -122,6 +122,7 @@ namespace Xingzhe.Editor
             }
             driver.Tiger.gameObject.SetActive(false);
             BuildTown(driver);
+            BuildHighway(driver);
             gait.strike=driver.Hand;
             gait.weapon=driver.DaoModel;
             gait.guard=driver.BracerModel;

@@ -5,7 +5,7 @@ namespace Xingzhe.Progression
     public enum Street { Entry, Crowd, Brother, Carry, Door, Kitchen, Dinner, Morning, Warrant }
 
     // Rewards derive from unique milestones, so retries cannot mint XP or items.
-    public sealed class YangguJourney
+    public sealed partial class YangguJourney
     {
         [Flags] enum State { Tiger=1, Loot=2, Blade=4, Braced=8, Road=16, Post=32, Staff=64, Wield=128, Clue=256 }
         State state;
@@ -17,7 +17,7 @@ namespace Xingzhe.Progression
         public bool RoadClear => Has(State.Road);
         public bool Blade => Has(State.Blade);
         public bool Braced => Has(State.Braced);
-        public int Xp => RoadClear ? 200 : TigerClear ? 100 : 0;
+        public int Xp => RoadClear ? 200+Posts*50 : TigerClear ? 100 : 0;
         public int Level => 1 + Xp/100;
         public bool Officer => Has(State.Post);
         public bool KnowsHunter => Has(State.Clue);
@@ -26,7 +26,7 @@ namespace Xingzhe.Progression
         public int Durability { get; private set; }
         public bool LongReach => Staff && (!Fighting || Durability>0);
         public int MaxHp => 100 + (Level-1)*10 + (Braced ? 12 : 0);
-        public int Damage => (LongReach ? 22 : Blade ? 18 : 12) + (Level-1)*2;
+        public int Damage => (LongReach ? 22 : Blade ? (Saber ? 26 : 18) : 12) + (Level-1)*2;
         public float Reach => LongReach ? 2.8f : Blade ? 2.3f : 1.6f;
         public int Hp { get; private set; }
         public int EnemyHp { get; private set; }
@@ -146,9 +146,11 @@ namespace Xingzhe.Progression
             return true;
         }
 
-        public string Save() => "1|" + ((int)state + ((int)StreetStep << 9) + (Offered ? 8192 : 0) + (Delivered ? 16384 : 0));
+        string Legacy() => "1|" + ((int)state + ((int)StreetStep << 9) + (Offered ? 8192 : 0) + (Delivered ? 16384 : 0));
         public static YangguJourney Load(string value, PlayerSaveData previous=null)
         {
+            if(value!=null && value.StartsWith("2|",StringComparison.Ordinal))
+                return LoadHighway(value,previous);
             var p = new YangguJourney { Chapters = previous ?? new PlayerSaveData() };
             if (p.Chapters.Moves.IsUnlocked("wusong_iron_elbow_counter")) p.state=State.Tiger;
             if (value==null || !value.StartsWith("1|",StringComparison.Ordinal) ||

@@ -129,7 +129,8 @@ namespace Xingzhe.Arena
             Street step=journey.StreetStep;
             if(step==Street.Warrant)
             {
-                if(use)
+                if(use) { BeginHighway(); return; }
+                if(attack)
                 {
                     road=Road.Kit;
                     EnterTown(20);
@@ -210,7 +211,7 @@ namespace Xingzhe.Arena
                     if(z<=13) return "县衙公案    E / A 领取赴东京差牒";
                     if(z<65 && z>62 && journey.Delivered) return "鞋匠举起两枚掌钉，朝你点了点头。";
                     return z>68 ? "武大：门给你留着。你夜里回来，敲门又怕吵我。\n次晨 · 朝前走回县衙" : "差役：武都头，县里有趟东京的差！    直行回县衙";
-                default: return "已领差牒    下一目标 · 动身去东京\nE / A 返回整备";
+                default: return "已领差牒    下一目标 · 动身去东京\nE / A 上官道    左键 / X 返回整备";
             }
         }
     }

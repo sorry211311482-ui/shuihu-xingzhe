@@ -7,7 +7,7 @@ namespace Xingzhe.Arena
     public sealed partial class JingyanggangDriver
     {
         const string SaveKey = "Xingzhe.Yanggu.v1";
-        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market }
+        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market, Highway }
         Road road;
         YangguJourney journey;
         public Transform SparringPartner;
@@ -63,6 +63,7 @@ namespace Xingzhe.Arena
             else EnterTown(road==Road.Drop ? 12 : 20);
             RefreshKit();
             if(journey.RoadClear && journey.StreetStep!=Street.Entry && journey.StreetStep!=Street.Warrant) EnterStreet();
+            if(journey.Departed && !journey.Finished) BeginHighway();
             attack = dodge = false;
         }
 
@@ -76,6 +77,11 @@ namespace Xingzhe.Arena
 
         void UpdateRoad(Vector3 move,bool use,bool more,bool retry)
         {
+            if(road==Road.Highway)
+            {
+                HighwayFrame(move,use,more,retry);
+                return;
+            }
             if (road==Road.Market)
             {
                 if(transfer!=Transfer.None) TransferFrame(Time.deltaTime,retry);
@@ -107,7 +113,11 @@ namespace Xingzhe.Arena
             if (road == Road.Kit)
             {
                 Walk(move,18,26);
-                if (journey.RoadClear && attack) { EnterStreet(); return; }
+                if (journey.RoadClear && attack) {
+                    if(journey.StreetStep==Street.Warrant) BeginHighway();
+                    else EnterStreet();
+                    return;
+                }
                 if ((retry && (journey.HasStaff ? journey.EquipStaff() : journey.ClaimStaff())) || (more && journey.EquipBlade()) || (dodge && journey.WearBracers()))
                 {
                     RefreshKit();
@@ -181,6 +191,7 @@ namespace Xingzhe.Arena
                     return "店家……你那房钱，倒该给的。\n" +
                         (journey.KnowsHunter ? "猎户：溪边那包袱是我弟的。" : "猎户：搭把手。扶你。你站得起来么？") +
                         $"    E / A 随猎户下冈\n{(firstTiger ? "首通 +100 阅历" : "已通关")}    铁肘反击已解锁    葫芦 {gourd.Capacity} 口 · 每口恢复 {gourd.HealPerSip}";
+                case Road.Highway: return "";
                 case Road.Market: return trail && trail.gameObject.activeSelf ? "" : StreetPrompt();
                 case Road.Court:
                     if(Hero.position.z<10) return "阳谷县 · 入城    穿过朱门，走到左手公案旁。    WASD / 左摇杆";
@@ -193,7 +204,7 @@ namespace Xingzhe.Arena
                     return stats + "\nC / Y  " + (journey.Blade ? "卸猎刀" : "装备猎刀") +
                         "    空格 / B  " + (journey.Braced ? "卸护腕" : "戴护腕 +12 气血") + staff +
                         "\n" + (Hero.position.z<24 ? "往前走到黄土校场" : "E / A 点卯切磋") +
-                        (journey.RoadClear ? "    左键 / X 查看归家进度" : "");
+                        (journey.StreetStep==Street.Warrant ? "    左键 / X 上官道" : journey.RoadClear ? "    左键 / X 查看归家进度" : "");
                 case Road.Duel:
                     return $"校场    气血 {journey.Hp}/{journey.MaxHp}    差役 {journey.EnemyHp}    " +
                         (journey.Staff ? (journey.Durability>0 ? $"棒耐久 {journey.Durability}  " : "棒折 · 出拳  ") : "") +
