@@ -58,6 +58,10 @@ namespace Xingzhe.Boss
 
         /// <summary>Emitted on entry, after posture, phase and animation state have changed.</summary>
         public event Action<BossPhase> PhaseChanged;
+        public event Action<BossMove> DangerStarted;
+        public event Action<DamageInfo> HitReceived;
+        public event Action<BossPhase> Executed;
+        public event Action Died;
 
         public JiangMenshenStateMachine(int targetId = 2)
         {
@@ -116,6 +120,8 @@ namespace Xingzhe.Boss
             Enter(BossState.Attack, attack.TotalFrames);
             Attack = attack;
             SwingId++;
+            if (attack.IsUnblockable)
+                DangerStarted?.Invoke(move);
             return true;
         }
 
@@ -241,6 +247,7 @@ namespace Xingzhe.Boss
                 _parriedSwingId = SwingId;
             Hitstop.Request(hit.hitstopFrames);
             Hp = Math.Max(0f, Hp - hit.damage);
+            HitReceived?.Invoke(hit);
             if (ResolvePhase(false))
                 return true;
 
@@ -308,6 +315,7 @@ namespace Xingzhe.Boss
 
             Hp = CurrentPhase == BossPhase.P3 ? 0f : Math.Max(0f, Hp - 260f);
             _posture.ResetAfterBreak();
+            Executed?.Invoke(CurrentPhase);
             if (!ResolvePhase(true))
                 Enter(BossState.Idle);
             return true;
@@ -318,6 +326,7 @@ namespace Xingzhe.Boss
             if (Hp <= 0f)
             {
                 Enter(BossState.Dead);
+                Died?.Invoke();
                 return true;
             }
 

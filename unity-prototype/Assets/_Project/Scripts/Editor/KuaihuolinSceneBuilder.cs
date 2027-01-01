@@ -1,0 +1,213 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Xingzhe.Arena;
+using Xingzhe.Boss;
+using Xingzhe.Combat;
+using Xingzhe.Player;
+
+namespace Xingzhe.Editor
+{
+    public sealed class KuaihuolinSceneBuilder
+    {
+        private static readonly Color Stone = new Color(0.46f, 0.48f, 0.47f);
+        private static readonly Color Timber = new Color(0.42f, 0.25f, 0.15f);
+        private static readonly Color Ink = new Color(0.13f, 0.16f, 0.19f);
+        private static readonly Color Linen = new Color(0.86f, 0.79f, 0.65f);
+        private static readonly Color Red = new Color(0.65f, 0.18f, 0.14f);
+        private static readonly Color Gold = new Color(0.89f, 0.64f, 0.35f);
+        private readonly Dictionary<Color, Material> _materials = new Dictionary<Color, Material>();
+
+        [MenuItem("Xingzhe/Build Kuaihuolin Greybox Scene")]
+        public static void Build()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode ||
+                !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+                return;
+
+            // Leave the new scene unsaved so rebuilding can never overwrite a scene asset.
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new KuaihuolinSceneBuilder().Assemble();
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        private void Assemble()
+        {
+            var arena = new GameObject("快活林 · 主院").transform;
+            BuildCourt(arena);
+            Transform hero = Actor("武松", KuaihuolinLayout.PlayerSpawn, 1.86f, 0.37f, Linen);
+            var player = hero.gameObject.AddComponent<PlayerCombatDriver>();
+            Transform enemy = Actor("蒋门神", KuaihuolinLayout.BossSpawn, 2.1f, 0.48f, Ink);
+            enemy.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            var boss = enemy.gameObject.AddComponent<JiangMenshenDriver>();
+            var encounter = enemy.gameObject.AddComponent<KuaihuolinEncounterDriver>();
+
+            var pillars = new Collider[2];
+            var vats = new Hurtbox[2];
+            var tables = new Transform[2];
+            var stools = new Transform[2];
+            var jars = new Transform[2];
+            for (int i = 0; i < 2; i++)
+            {
+                string suffix = (i + 1).ToString();
+                pillars[i] = Part(arena, "立柱 " + suffix, PrimitiveType.Cylinder,
+                    At(KuaihuolinLayout.Pillar(i), 1.8f), new Vector3(0.8f, 3.6f, 0.8f), Red, true)
+                    .GetComponent<Collider>();
+
+                GameObject vat = Part(arena, i == 0 ? "大酒缸 A" : "大酒缸 B", PrimitiveType.Cylinder,
+                    At(KuaihuolinLayout.Vat(i), 0.7f), new Vector3(1.5f, 1.4f, 1.5f), Ink, true);
+                vats[i] = vat.AddComponent<Hurtbox>();
+                Part(vat.transform, "缸口", PrimitiveType.Cylinder, new Vector3(0f, 1f, 0f),
+                    new Vector3(1.04f, 0.12f, 1.04f), Gold);
+
+                tables[i] = Furniture(arena, "八仙桌 " + suffix, KuaihuolinLayout.Table(i), true);
+                stools[i] = Furniture(arena, "木凳 " + suffix, KuaihuolinLayout.Stool(i), false);
+                jars[i] = Group(arena, "小酒坛 " + suffix, KuaihuolinLayout.Jar(i));
+                Part(jars[i], "坛身", PrimitiveType.Sphere, new Vector3(0f, 0.3f, 0f),
+                    new Vector3(0.55f, 0.6f, 0.55f), Timber);
+                Part(jars[i], "红布封口", PrimitiveType.Cylinder, new Vector3(0f, 0.58f, 0f),
+                    new Vector3(0.35f, 0.13f, 0.35f), Red);
+            }
+
+            var binding = new SerializedObject(boss);
+            Field(binding, "_player").objectReferenceValue = player;
+            Assign(binding, "_pillars", pillars);
+            Assign(binding, "_wineVats", vats);
+            Assign(binding, "_stools", stools);
+            Assign(binding, "_wineJars", jars);
+            binding.ApplyModifiedPropertiesWithoutUndo();
+
+            var transition = new SerializedObject(encounter);
+            Assign(transition, "_tables", tables);
+            transition.ApplyModifiedPropertiesWithoutUndo();
+            AddView(hero);
+        }
+
+        private void BuildCourt(Transform court)
+        {
+            const float width = KuaihuolinLayout.Width;
+            const float depth = KuaihuolinLayout.Depth;
+            Part(court, "青石场地", PrimitiveType.Cube, new Vector3(0f, -0.1f, 0f),
+                new Vector3(width, 0.2f, depth), Stone, true);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Part(court, side < 0 ? "西栅" : "东栅", PrimitiveType.Cube,
+                    new Vector3(side * (width + 0.2f) * 0.5f, 0.5f, 0f), new Vector3(0.2f, 1f, depth), Timber, true);
+                Part(court, side < 0 ? "南栅" : "北栅", PrimitiveType.Cube,
+                    new Vector3(0f, 0.5f, side * (depth + 0.2f) * 0.5f), new Vector3(width, 1f, 0.2f), Timber, true);
+                Part(court, "醉仙居 · 门柱", PrimitiveType.Cube,
+                    new Vector3(side * 2.4f, 2.1f, depth * 0.5f), new Vector3(0.32f, 4.2f, 0.32f), Timber);
+            }
+            Part(court, "醉仙居 · 门楣", PrimitiveType.Cube,
+                new Vector3(0f, 3.85f, depth * 0.5f), new Vector3(6.4f, 0.5f, 0.55f), Red);
+        }
+
+        private Transform Actor(string name, ArenaPoint spawn, float height, float radius, Color robe)
+        {
+            Transform actor = Group(null, name, spawn);
+            var controller = actor.gameObject.AddComponent<CharacterController>();
+            controller.height = height;
+            controller.radius = radius;
+            controller.center = new Vector3(0f, height * 0.5f, 0f);
+            actor.gameObject.AddComponent<Hurtbox>();
+            actor.gameObject.AddComponent<HitboxController>();
+
+            // The root controller is the only collider. Its origin stays at the feet.
+            float diameter = radius * 2f;
+            Part(actor, "衣袍", PrimitiveType.Capsule, new Vector3(0f, height * 0.43f, 0f),
+                new Vector3(diameter, height * 0.86f, diameter), robe);
+            Part(actor, "头", PrimitiveType.Sphere, new Vector3(0f, height * 0.87f, 0f),
+                new Vector3(0.49f, height * 0.26f, 0.49f), Timber);
+            Part(actor, "腰带", PrimitiveType.Cylinder, new Vector3(0f, height * 0.45f, 0f),
+                new Vector3(diameter + 0.02f, 0.13f, diameter + 0.02f), Red);
+            Part(actor, "前襟", PrimitiveType.Cube, new Vector3(0f, height * 0.6f, radius - 0.03f),
+                new Vector3(0.1f, 0.36f, 0.08f), Gold);
+            return actor;
+        }
+
+        private Transform Furniture(Transform parent, string name, ArenaPoint point, bool table)
+        {
+            Transform root = Group(parent, name, point);
+            float height = table ? 0.8f : 0.4f;
+            float width = table ? 1.6f : 1.1f;
+            float depth = table ? 1.6f : 0.4f;
+            Part(root, "面板", PrimitiveType.Cube, new Vector3(0f, height, 0f),
+                new Vector3(width, 0.12f, depth), table ? Timber : Gold, table);
+            for (int x = -1; x <= 1; x += 2)
+                for (int z = -1; z <= 1; z += 2)
+                    Part(root, "腿", PrimitiveType.Cube, new Vector3(x * width * 0.4f, height * 0.5f, z * depth * 0.35f),
+                        new Vector3(0.1f, height, 0.1f), Timber);
+            return root;
+        }
+
+        private static void AddView(Transform hero)
+        {
+            var view = new GameObject("Main Camera") { tag = "MainCamera" };
+            view.transform.SetParent(hero, false);
+            view.transform.localPosition = new Vector3(0.72f, 2.2f, -3.1f);
+            view.transform.localRotation = Quaternion.Euler(11f, -5f, 0f);
+            var camera = view.AddComponent<Camera>();
+            camera.fieldOfView = 55f;
+            camera.nearClipPlane = 0.08f;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Linen;
+            view.AddComponent<AudioListener>();
+
+            var sun = new GameObject("午后斜阳").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.transform.localRotation = Quaternion.Euler(42f, -35f, 0f);
+            sun.color = new Color(1f, 0.88f, 0.7f);
+            sun.intensity = 1.25f;
+            sun.shadows = LightShadows.Soft;
+        }
+
+        private static Vector3 At(ArenaPoint point, float y) => new Vector3(point.X, y, point.Z);
+
+        private static Transform Group(Transform parent, string name, ArenaPoint point)
+        {
+            Transform group = new GameObject(name).transform;
+            group.SetParent(parent, false);
+            group.localPosition = At(point, 0f);
+            return group;
+        }
+
+        private GameObject Part(Transform parent, string name, PrimitiveType type,
+            Vector3 position, Vector3 size, Color tint, bool solid = false)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.name = name;
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = position;
+            if (type == PrimitiveType.Cylinder || type == PrimitiveType.Capsule)
+                size.y *= 0.5f;
+            part.transform.localScale = size;
+            if (!solid)
+                UnityEngine.Object.DestroyImmediate(part.GetComponent<Collider>());
+
+            // Clone the active pipeline's primitive material, never edit a shared project asset.
+            var renderer = part.GetComponent<Renderer>();
+            if (!_materials.TryGetValue(tint, out Material material))
+            {
+                material = new Material(renderer.sharedMaterial) { name = name, color = tint };
+                _materials.Add(tint, material);
+            }
+            renderer.sharedMaterial = material;
+            return part;
+        }
+
+        private static SerializedProperty Field(SerializedObject owner, string name) =>
+            owner.FindProperty(name) ?? throw new InvalidOperationException("Missing serialized field " + name);
+
+        private static void Assign(SerializedObject owner, string name, UnityEngine.Object[] objects)
+        {
+            SerializedProperty property = Field(owner, name);
+            property.arraySize = objects.Length;
+            for (int i = 0; i < objects.Length; i++)
+                property.GetArrayElementAtIndex(i).objectReferenceValue = objects[i];
+        }
+    }
+}
+#endif

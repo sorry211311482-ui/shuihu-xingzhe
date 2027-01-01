@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Xingzhe.Arena;
 using Xingzhe.Combat;
 
 namespace Xingzhe.Player
@@ -16,6 +17,10 @@ namespace Xingzhe.Player
         private float _bossPosture;
         private int _bossPhase;
         private bool _unblockableWarning;
+        private float _bossPostureMax;
+        private float _suspicion;
+        private bool? _canExecute;
+        private KuaihuolinEncounter _encounter;
 
         public PlayerStateMachine Machine { get; private set; }
         public int TargetId => GetInstanceID();
@@ -59,9 +64,23 @@ namespace Xingzhe.Player
             _hitbox.Close();
         }
 
-        public void Press(PlayerCommand command) => Machine.Press(command);
+        internal void BindRound(KuaihuolinEncounter encounter)
+        {
+            _encounter = encounter;
+            if (encounter != null)
+                Machine = encounter.Player;
+            _hitbox.ResetForRound();
+            _snapshotDirty = true;
+        }
+
+        public void Press(PlayerCommand command)
+        {
+            if (_encounter?.IsComplete != true)
+                Machine.Press(command);
+        }
         public void Release(PlayerCommand command) => Machine.Release(command);
-        public bool IsSwingActive(int swingId) => isActiveAndEnabled && Machine.IsSwingActive(swingId);
+        public bool IsSwingActive(int swingId) => isActiveAndEnabled && _encounter?.IsComplete != true &&
+                                                   Machine.IsSwingActive(swingId);
 
 #if ENABLE_LEGACY_INPUT_MANAGER
         [SerializeField] private bool _readKeyboardAndMouse = true;
@@ -87,7 +106,7 @@ namespace Xingzhe.Player
 
         private void FixedUpdate()
         {
-            if (!Machine.TickFrame())
+            if (_encounter?.IsComplete == true || !Machine.TickFrame())
                 return;
 
             if (!Machine.UsesMeleeHitbox)
@@ -105,7 +124,7 @@ namespace Xingzhe.Player
 
         public bool TryTakeDamage(DamageInfo hit, IDamageable attacker = null)
         {
-            if (!isActiveAndEnabled || !Machine.TryTakeDamage(hit, attacker))
+            if (!isActiveAndEnabled || _encounter?.IsComplete == true || !Machine.TryTakeDamage(hit, attacker))
                 return false;
 
             if (!Machine.UsesMeleeHitbox)
@@ -113,10 +132,15 @@ namespace Xingzhe.Player
             return true;
         }
 
-        public void SetBossStatus(string bossName, float hp, float posture, int phase, bool unblockableWarning)
+        public void SetBossStatus(string bossName, float hp, float posture, int phase, bool unblockableWarning,
+            float postureMax = 0f, float suspicion = 0f, bool? canExecute = null)
         {
             _snapshotDirty |= bossName != _bossName || hp != _bossHp || posture != _bossPosture ||
-                              phase != _bossPhase || unblockableWarning != _unblockableWarning;
+                              phase != _bossPhase || unblockableWarning != _unblockableWarning ||
+                              postureMax != _bossPostureMax || suspicion != _suspicion || canExecute != _canExecute;
+            _bossPostureMax = postureMax;
+            _suspicion = suspicion;
+            _canExecute = canExecute;
             _bossName = bossName;
             _bossHp = hp;
             _bossPosture = posture;
@@ -130,12 +154,12 @@ namespace Xingzhe.Player
             float pendingBleed = Machine.PendingBleed;
             if (!_snapshotDirty && Snapshot.playerHp == Machine.Hp && Snapshot.pendingBleed == pendingBleed &&
                 Snapshot.playerPosture == Machine.Posture.Current && Snapshot.courage == Machine.Courage.Current &&
-                Snapshot.drunk == Machine.Drunk && Snapshot.gourdCharges == Machine.GourdCharges)
+                Snapshot.drunk == Machine.Drunk && Snapshot.gourdCharges == Machine.GourdCharges &&
+                Snapshot.weaponKind == Machine.WeaponKind && Snapshot.smashesRemaining == Machine.SmashesRemaining)
                 return;
 
-            Snapshot = new CombatSnapshot(Machine.Hp, pendingBleed, Machine.Posture.Current,
-                Machine.Courage.Current, Machine.Drunk, Machine.Tier, Machine.GourdCharges,
-                _bossName, _bossHp, _bossPosture, _bossPhase, _unblockableWarning);
+            Snapshot = CombatSnapshot.FromPlayer(Machine, _bossName, _bossHp, _bossPosture, _bossPhase,
+                _unblockableWarning, bossPostureMax: _bossPostureMax, suspicion: _suspicion, canExecute: _canExecute);
             _snapshotDirty = false;
             SnapshotChanged?.Invoke(Snapshot);
         }

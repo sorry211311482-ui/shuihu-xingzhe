@@ -11,7 +11,7 @@ namespace Xingzhe.Combat
         [SerializeField] private Vector3 _size = new Vector3(1.2f, 1.4f, 1.5f);
         [SerializeField] private LayerMask _hurtboxLayers = ~0;
 
-        private readonly HitboxWindow _window = new HitboxWindow();
+        private HitboxWindow _window = new HitboxWindow();
         private Collider[] _contacts = new Collider[16];
         private bool _inStartup;
         private bool _samplePending;
@@ -64,6 +64,13 @@ namespace Xingzhe.Combat
             _window.Close();
             _inStartup = false;
             _samplePending = false;
+        }
+
+        // Swing IDs restart at one. A new round must forget the previous round's targets.
+        internal void ResetForRound()
+        {
+            Close();
+            _window = new HitboxWindow();
         }
 
         private void OnDisable()
