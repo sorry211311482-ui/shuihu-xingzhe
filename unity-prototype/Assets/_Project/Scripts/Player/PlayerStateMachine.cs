@@ -61,7 +61,10 @@ namespace Xingzhe.Player
         public bool IsHiccupActive => _drunk.IsHiccupActive;
         public int GourdCharges { get; private set; } = 4;
         public bool HasTemporaryWeapon => _weapon != null;
+        public PropKind? WeaponKind => _weapon?.Kind;
         public int SmashesRemaining => _weapon?.SmashesRemaining ?? 0;
+        internal PlayerAttackCatalog Catalog => _catalog;
+        internal int FirstKickHitstopFrames { get; set; }
         public IExecutionTarget ExecutionTarget { get; set; }
         public CourageSystem Courage { get; }
         public PostureSystem Posture { get; } = new PostureSystem();
@@ -81,6 +84,8 @@ namespace Xingzhe.Player
         /// <summary>Notification of a directed counter. A supplied attacker receives damage immediately.</summary>
         public event Action<int, DamageInfo> CounterHit;
         public event Action PickupRequested;
+        public event Action HiccupStarted;
+        public event Action Died;
         /// <summary>Remaining unfrozen approach steps, including this one. No movement during recovery.</summary>
         public event Action<int> ExecutionApproach;
         /// <summary>The projectile owner handles collision after this single release frame.</summary>
@@ -244,7 +249,10 @@ namespace Xingzhe.Player
             bool safe = State == PlayerStateType.Locomotion ||
                 (State == PlayerStateType.Attack && StateFrame >= Attack.RecoveryStart);
             if (safe && _drunk.TryStartHiccup())
+            {
                 Enter(PlayerStateType.Staggered, DrunkSystem.HiccupFrames);
+                HiccupStarted?.Invoke();
+            }
         }
 
         private void Enter(PlayerStateType state, int duration = 0)
@@ -430,7 +438,7 @@ namespace Xingzhe.Player
 
                 float firstDamage = Attack.Damage * (55f / 170f);
                 if (StateFrame < Attack.StartupFrames + FirstKickFrames)
-                    return BuildHit(Attack, firstDamage, 0f, 0, 0f);
+                    return BuildHit(Attack, firstDamage, 0f, FirstKickHitstopFrames, 0f);
                 return BuildHit(Attack, Attack.Damage - firstDamage, Attack.PostureDamage,
                     Attack.HitstopFrames, Attack.KnockbackDistance);
             }
@@ -450,7 +458,9 @@ namespace Xingzhe.Player
                     kind = HitKind.FeintCounter;
                     break;
                 case PlayerMove.YuanyangKick:
-                    if (knockback > 0f)
+                    if (attack.ActiveFrames > FirstKickFrames && StateFrame < attack.StartupFrames + FirstKickFrames)
+                        kind = HitKind.FirstKick;
+                    else if (knockback > 0f)
                         kind = HitKind.Launch;
                     break;
             }
@@ -526,7 +536,10 @@ namespace Xingzhe.Player
 
             bool armored = (State == PlayerStateType.Attack || State == PlayerStateType.Finisher) && _hasPoise;
             if (Hp <= 0f)
+            {
                 Enter(PlayerStateType.Dead);
+                Died?.Invoke();
+            }
             else if (!IsHiccupActive && (hit.forcesStagger || !armored || Posture.IsBroken))
             {
                 _resumeGuard = guarding && _guardHeld && !Posture.IsBroken;

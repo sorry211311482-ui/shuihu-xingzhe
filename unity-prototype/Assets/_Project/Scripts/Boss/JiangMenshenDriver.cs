@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using Xingzhe.Arena;
 using Xingzhe.Combat;
 using Xingzhe.Environment;
 using Xingzhe.Player;
@@ -14,7 +15,6 @@ namespace Xingzhe.Boss
     {
         private const float MeleeDistance = 1.5f;
         private const float ExecutionReach = 2f;
-        private const int LaunchFrames = 12;
 
         [SerializeField] private PlayerCombatDriver _player = null;
         [SerializeField] private Collider[] _pillars = Array.Empty<Collider>();
@@ -30,8 +30,10 @@ namespace Xingzhe.Boss
         private Vector3 _launchStep;
         private int _launchRemaining;
         private bool _movingFromKick;
+        private KuaihuolinEncounter _encounter;
 
         public JiangMenshenStateMachine Machine { get; private set; }
+        internal PlayerCombatDriver PlayerDriver => _player;
         public int TargetId => GetInstanceID();
 
         private void Awake()
@@ -41,9 +43,43 @@ namespace Xingzhe.Boss
             _hitbox = GetComponent<HitboxController>();
             _motor = GetComponent<CharacterController>();
             GetComponent<Hurtbox>().Bind(this);
-            foreach (Hurtbox vat in _wineVats)
-                if (vat != null)
-                    vat.Bind(new VatTarget(vat, Machine));
+            for (int i = 0; i < _wineVats.Length; i++)
+                if (_wineVats[i] != null)
+                    _wineVats[i].Bind(new VatTarget(_wineVats[i], this, i));
+        }
+
+        internal void BindRound(KuaihuolinEncounter encounter)
+        {
+            BindPlayer(null);
+            _encounter = encounter;
+            if (encounter != null)
+            {
+                Machine = encounter.Boss;
+                foreach (Hurtbox vat in _wineVats)
+                    if (vat != null) vat.gameObject.SetActive(true);
+                foreach (Transform stool in _stools)
+                    if (stool != null) stool.gameObject.SetActive(true);
+                foreach (Transform jar in _wineJars)
+                    if (jar != null) jar.gameObject.SetActive(true);
+            }
+            _launchRemaining = 0;
+            _movingFromKick = false;
+            _slipDirection = 1f;
+            _hitbox.ResetForRound();
+            BindPlayer(_player != null && _player.isActiveAndEnabled ? _player.Machine : null);
+        }
+
+        internal void HideVat(int index)
+        {
+            if ((uint)index < _wineVats.Length && _wineVats[index] != null)
+                _wineVats[index].gameObject.SetActive(false);
+        }
+
+        internal void HidePickup(PropKind kind, int index)
+        {
+            Transform[] group = kind == PropKind.Stool ? _stools : _wineJars;
+            if ((uint)index < group.Length && group[index] != null)
+                group[index].gameObject.SetActive(false);
         }
 
         private void OnEnable()
@@ -79,8 +115,11 @@ namespace Xingzhe.Boss
             {
                 player.ExecutionTarget = this;
                 player.ExecutionApproach += ApproachForExecution;
-                player.PickupRequested += PickUpNearest;
-                player.PropThrown += OnPropThrown;
+                if (_encounter == null)
+                {
+                    player.PickupRequested += PickUpNearest;
+                    player.PropThrown += OnPropThrown;
+                }
             }
         }
 
@@ -104,6 +143,8 @@ namespace Xingzhe.Boss
 
         private void FixedUpdate()
         {
+            if (_encounter?.IsComplete == true)
+                return;
             BindPlayer(_player != null && _player.isActiveAndEnabled ? _player.Machine : null);
             bool hasTarget = _boundPlayer != null && _boundPlayer.Hp > 0f;
             _movingFromKick = false;
@@ -167,7 +208,14 @@ namespace Xingzhe.Boss
             }
         }
 
-        private void SyncPosition() => Machine.SetPosition(transform.position.x, transform.position.z);
+        private void SyncPosition()
+        {
+            Vector3 p = transform.position;
+            if (_encounter != null)
+                _encounter.SetPositions(_encounter.PlayerPosition, new ArenaPoint(p.x, p.z));
+            else
+                Machine.SetPosition(p.x, p.z);
+        }
 
         private void OnControllerColliderHit(ControllerColliderHit hit) => OnArenaContact(hit.collider);
         private void OnTriggerEnter(Collider other) => OnArenaContact(other);
@@ -175,11 +223,12 @@ namespace Xingzhe.Boss
         private void OnArenaContact(Collider other)
         {
             bool charging = Machine.Attack?.Move == BossMove.Charge && Machine.IsSwingActive(Machine.SwingId);
-            if (!isActiveAndEnabled || (!charging && !_movingFromKick))
+            if (!isActiveAndEnabled || _encounter?.IsComplete == true || (!charging && !_movingFromKick))
                 return;
 
             SyncPosition();
-            if (charging && Array.IndexOf(_pillars, other) >= 0 && Machine.TryHitPillar())
+            int pillar = Array.IndexOf(_pillars, other);
+            if (charging && pillar >= 0 && (_encounter?.ResolvePillarContact(pillar) ?? Machine.TryHitPillar()))
             {
                 _hitbox.Close();
                 return;
@@ -225,11 +274,12 @@ namespace Xingzhe.Boss
 
         private void OnHitConfirmed(IDamageable target) => Machine.ConfirmHit();
 
-        public bool IsSwingActive(int swingId) => isActiveAndEnabled && Machine.IsSwingActive(swingId);
+        public bool IsSwingActive(int swingId) => isActiveAndEnabled && _encounter?.IsComplete != true &&
+                                                   Machine.IsSwingActive(swingId);
 
         public bool TryTakeDamage(DamageInfo hit, IDamageable attacker = null)
         {
-            if (!isActiveAndEnabled)
+            if (!isActiveAndEnabled || _encounter?.IsComplete == true)
                 return false;
             SyncPosition();
             if (!Machine.TryTakeDamage(hit, attacker))
@@ -240,8 +290,8 @@ namespace Xingzhe.Boss
                 Vector3 away = source != null ? transform.position - source.transform.position : Vector3.zero;
                 away.y = 0f;
                 Vector3 direction = away.sqrMagnitude > 0.001f ? away.normalized : transform.forward * -1f;
-                _launchStep = direction * (hit.knockbackDistance / LaunchFrames);
-                _launchRemaining = LaunchFrames;
+                _launchStep = direction * (hit.knockbackDistance / KuaihuolinEncounter.LaunchFrames);
+                _launchRemaining = KuaihuolinEncounter.LaunchFrames;
             }
             if (Machine.State == BossState.Slipping && hit.kind == HitKind.Heavy)
                 _slipDirection = -1f;
@@ -254,30 +304,36 @@ namespace Xingzhe.Boss
         {
             if (_player != null)
                 _player.SetBossStatus("快活林 · 蒋忠（蒋门神）", Machine.Hp, Machine.Posture,
-                    (int)Machine.CurrentPhase, Machine.UnblockableWarning);
+                    (int)Machine.CurrentPhase, Machine.UnblockableWarning, Machine.MaxPosture,
+                    Machine.Suspicion, Machine.CanExecute);
         }
 
-        private sealed class VatTarget : IDamageable
+        private sealed class VatTarget : IEnvironmentTarget
         {
             private readonly Hurtbox _box;
             private readonly WineVat _vat;
-            private readonly JiangMenshenStateMachine _boss;
+            private readonly JiangMenshenDriver _owner;
+            private readonly int _index;
 
             public int TargetId => _box.GetInstanceID();
 
-            public VatTarget(Hurtbox box, JiangMenshenStateMachine boss)
+            public VatTarget(Hurtbox box, JiangMenshenDriver owner, int index)
             {
                 _box = box;
-                _boss = boss;
+                _owner = owner;
+                _index = index;
                 Vector3 position = box.transform.position;
                 _vat = new WineVat(position.x, position.z);
             }
 
             public bool TryTakeDamage(DamageInfo hit, IDamageable attacker = null)
             {
-                if (!_box.isActiveAndEnabled || !_boss.TryBreakVat(_vat))
+                if (!_box.isActiveAndEnabled || !_owner.isActiveAndEnabled ||
+                    !(_owner._encounter?.TryBreakVat(_index) ?? _owner.Machine.TryBreakVat(_vat)))
                     return false;
-                _box.gameObject.SetActive(false);
+                // The encounter also accepts scripted contacts and hides the vat on its break cue.
+                if (_owner._encounter == null)
+                    _box.gameObject.SetActive(false);
                 return true;
             }
         }

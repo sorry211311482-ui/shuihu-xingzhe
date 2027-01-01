@@ -3,6 +3,9 @@ using UnityEngine;
 
 namespace Xingzhe.Combat
 {
+    // Resolve breakable scenery before combatants. It cannot grant on-hit combat rewards.
+    internal interface IEnvironmentTarget : IDamageable { }
+
     // Sample physics after all default-order drivers have resolved this frame's defense.
     [DefaultExecutionOrder(100)]
     public sealed class HitboxController : MonoBehaviour
@@ -11,12 +14,13 @@ namespace Xingzhe.Combat
         [SerializeField] private Vector3 _size = new Vector3(1.2f, 1.4f, 1.5f);
         [SerializeField] private LayerMask _hurtboxLayers = ~0;
 
-        private readonly HitboxWindow _window = new HitboxWindow();
+        private HitboxWindow _window = new HitboxWindow();
         private Collider[] _contacts = new Collider[16];
         private bool _inStartup;
         private bool _samplePending;
         private DamageInfo _hit;
         private IDamageable _attacker;
+        internal Action ResolveDuel { get; set; }
 
         public bool IsActive => _window.IsActive;
         public event Action<IDamageable> HitConfirmed;
@@ -42,19 +46,40 @@ namespace Xingzhe.Combat
         {
             if (!_samplePending)
                 return;
+            if (ResolveDuel != null)
+                ResolveDuel();
+            else
+                ResolvePending();
+        }
+
+        internal void ResolvePending()
+        {
+            if (!_samplePending || !isActiveAndEnabled)
+                return;
 
             _samplePending = false;
             int count = CollectContacts();
-            for (int i = 0; i < count; i++)
+            // OverlapBox does not guarantee the vat comes before a heavy strike's other targets.
+            ResolveContacts(count, environment: true);
+            ResolveContacts(count, environment: false);
+            Array.Clear(_contacts, 0, count);
+        }
+
+        private void ResolveContacts(int count, bool environment)
+        {
+            for (int i = 0; i < count && IsActive; i++)
             {
                 Collider contact = _contacts[i];
-                _contacts[i] = null;
-                if (contact == null || !IsActive)
+                if (contact == null)
                     continue;
 
                 Hurtbox hurtbox = contact.GetComponentInParent<Hurtbox>();
-                if (hurtbox != null && hurtbox.TryGetTarget(out IDamageable target) &&
-                    _window.TryHit(target, _hit, _attacker) && IsActive)
+                if (hurtbox == null || !hurtbox.TryGetTarget(out IDamageable target) ||
+                    (target is IEnvironmentTarget) != environment)
+                    continue;
+
+                bool hit = _window.TryHit(target, _hit, _attacker);
+                if (hit && !environment && IsActive)
                     HitConfirmed?.Invoke(target);
             }
         }
@@ -64,6 +89,13 @@ namespace Xingzhe.Combat
             _window.Close();
             _inStartup = false;
             _samplePending = false;
+        }
+
+        // Swing IDs restart at one. A new round must forget the previous round's targets.
+        internal void ResetForRound()
+        {
+            Close();
+            _window = new HitboxWindow();
         }
 
         private void OnDisable()

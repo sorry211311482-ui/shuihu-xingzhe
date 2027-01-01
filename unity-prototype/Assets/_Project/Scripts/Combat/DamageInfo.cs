@@ -3,7 +3,7 @@ using System;
 namespace Xingzhe.Combat
 {
     // Contact semantics must survive hitstop and a synchronous change of the attacker's state.
-    public enum HitKind { Normal, Heavy, FeintCounter, Parry, Launch }
+    public enum HitKind { Normal, Heavy, FeintCounter, Parry, Launch, FirstKick }
 
     public readonly struct DamageInfo
     {
