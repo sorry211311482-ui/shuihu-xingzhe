@@ -11,7 +11,7 @@
 
 ## 导入与开局
 
-1. 退出播放模式，执行 **Xingzhe → Import Blender Exports**。菜单读取 `../blender-assets/exports/manifest.json`，逐项核对 FBX 路径和字节数，将匹配项复制到 `Assets/_Project/Models/`。门楼会一并导入可用的酒旗和匾额 PNG。重复导入会更新同名副本并保留其 .meta，请将手工修改的模型另存。源文件缺失或大小异常时跳过该项，保留已导入的副本。检查 Console 的导入计数和警告。
+1. 退出播放模式，执行 **Xingzhe → Import Blender Exports**。菜单读取 `../blender-assets/exports/manifest.json`，逐项核对 FBX 路径和字节数，将匹配项复制到 `Assets/_Project/Models/`。门楼和酒棚会一并导入可用的酒旗和匾额 PNG。重复导入会更新同名副本并保留其 .meta，请将手工修改的模型另存。源文件缺失或大小异常时跳过该项，保留已导入的副本。检查 Console 的导入计数和警告。
 2. 执行 **Xingzhe → Build Kuaihuolin Greybox Scene**。按提示保存现有场景。菜单生成新的未保存场景，按对象优先选择 Unity 中可用的模型，缺少网格或必需碰撞体时独立回退灰盒。更换模型后重新执行搭建命令。
 3. 用 **File → Save As** 保存到 `Assets/_Project/Scenes/Kuaihuolin.unity`，必要时新建目录。点击 **Play** 并聚焦 Game 视图。按需在 Build Settings 或 Build Profiles 中添加已保存的场景。初始场景列表为空。
 4. 使用新菜单重建的场景从「无三不过望」开场。旧场景没有护院绑定，保留直接决战入口。若需减少震屏与呼吸动效，勾选蒋门神根对象上 `KuaihuolinEncounterDriver` 的 **Reduced Motion**。中文显示优先使用系统字体，缺字时请安装思源黑体或 Noto Sans CJK SC 等支持中文的字体。
@@ -39,7 +39,7 @@
 
 ## 跑 EditMode 测试
 
-打开 **Window → General → Test Runner → EditMode → Run All**。检查 `Xingzhe.Core.EditModeTests` 中包 1～6 的全部测试类。清单契约测试需要完整的仓库导出目录，包括 10 个源 FBX。测试读取源文件，不会执行导入菜单。缺模型时仍能玩灰盒，真实清单测试会报告缺失项。
+打开 **Window → General → Test Runner → EditMode → Run All**。检查 `Xingzhe.Core.EditModeTests` 中包 1～6 的全部测试类。清单契约测试需要完整的仓库导出目录，可读取早期的 10 个 FBX 或含哨棒、戒刀和酒棚的 13 个 FBX。测试读取源文件，不会执行导入菜单。缺模型时仍能玩灰盒，真实清单测试会报告缺失项。
 
 批处理示例从仓库根目录执行。先关闭正在使用同一工程的编辑器，将 `UNITY_EDITOR` 指向本机 Unity 可执行文件。
 

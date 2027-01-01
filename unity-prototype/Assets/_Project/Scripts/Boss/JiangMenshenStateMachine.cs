@@ -136,12 +136,7 @@ namespace Xingzhe.Boss
             _memory.Tick(dt);
             if (_wineFrames > 0)
                 _wineFrames--;
-            for (int i = _zones.Count - 1; i >= 0; i--)
-            {
-                _zones[i].Tick((float)dt);
-                if (_zones[i].IsExpired)
-                    _zones.RemoveAt(i);
-            }
+            TickWetZones();
 
             StateFrame++;
             if (State == BossState.Idle)
@@ -203,6 +198,19 @@ namespace Xingzhe.Boss
             _zones.Add(zone);
             return true;
         }
+
+        // Arena time also runs during the warmup, independently of boss AI and suspicion.
+        internal void TickWetZones()
+        {
+            for (int i = _zones.Count - 1; i >= 0; i--)
+            {
+                _zones[i].Tick(PlayerStateMachine.FrameSeconds);
+                if (_zones[i].IsExpired)
+                    _zones.RemoveAt(i);
+            }
+        }
+
+        internal void AddSpill(WetZone spill) => _zones.Add(spill);
 
         // A contact in overlapping puddles is still only one slip.
         private float WetBonus(bool heavy, bool stop)

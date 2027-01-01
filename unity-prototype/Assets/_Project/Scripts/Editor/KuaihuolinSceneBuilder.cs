@@ -135,16 +135,25 @@ namespace Xingzhe.Editor
             stool.gameObject.SetActive(false);
             Field(encounter, "_droppedStool").objectReferenceValue = stool;
             var bowls = new Transform[3];
+            Model(arena, "无三不过望 · 酒棚", "wine_stall_awning", new ArenaPoint(-2.8f, -3.1f), turn: true);
             Part(arena, "酒肆长案", PrimitiveType.Cube, new Vector3(-1.6f, 0.5f, -3.5f),
                 new Vector3(1.8f, 1f, 0.7f), Timber);
             for (int i = 0; i < bowls.Length; i++)
                 bowls[i] = Part(arena, "烈酒 " + (i + 1), PrimitiveType.Cylinder,
                     new Vector3(-2.1f + i * 0.5f, 1.09f, -3.5f), new Vector3(0.34f, 0.18f, 0.34f), Gold).transform;
             Assign(encounter, "_bowls", bowls);
-            var staff = Part(hero, "哨棒", PrimitiveType.Cylinder, new Vector3(0.5f, 1f, 0.2f),
-                new Vector3(0.065f, 2f, 0.065f), Timber);
-            var blade = Part(hero, "戒刀", PrimitiveType.Cube, new Vector3(0.5f, 1.25f, 0.2f),
-                new Vector3(0.09f, 0.82f, 0.04f), Stone);
+            var staff = Model(hero, "哨棒", "qimei_staff", default);
+            if (staff != null)
+                staff.transform.localPosition = new Vector3(0.5f, 0.08f, 0.2f);
+            else
+                staff = Part(hero, "哨棒", PrimitiveType.Cylinder, new Vector3(0.5f, 1f, 0.2f),
+                    new Vector3(0.065f, 2f, 0.065f), Timber);
+            var blade = Model(hero, "戒刀", "xingzhe_blade", default);
+            if (blade != null)
+                blade.transform.localPosition = new Vector3(0.5f, 0.82f, 0.2f);
+            else
+                blade = Part(hero, "戒刀", PrimitiveType.Cube, new Vector3(0.5f, 1.25f, 0.2f),
+                    new Vector3(0.09f, 0.82f, 0.04f), Stone);
             staff.SetActive(false);
             blade.SetActive(false);
             Assign(encounter, "_weapons", new[] { staff.transform, blade.transform });

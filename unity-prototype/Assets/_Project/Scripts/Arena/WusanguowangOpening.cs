@@ -25,6 +25,8 @@ namespace Xingzhe.Arena
         {
             string name = InShops ? "快活林 · 无三不过望" :
                 Stage == OpeningStage.Boxer ? "前哨 · 拳手" : "前哨 · 持凳护院";
+            if (Guard?.IsWindingUp == true)
+                name = Guard.HasStool ? "前哨 · 持凳护院    横抡" : "前哨 · 拳手    轻击";
             return CombatSnapshot.FromPlayer(_player, name, Guard?.Hp ?? 0f, Guard?.Posture ?? 0f,
                 0, false, Guard?.MaxHp ?? 0f, Guard?.MaxPosture ?? 0f,
                 canExecute: Guard?.CanExecute == true && InReach(2f));
@@ -69,7 +71,7 @@ namespace Xingzhe.Arena
         {
             Stage = stool ? OpeningStage.StoolGuard : OpeningStage.Boxer;
             ArenaPoint p = _arena.PlayerPosition;
-            GuardPosition = new ArenaPoint(p.X, p.Z + (p.Z <= 4f ? 4f : -4f));
+            GuardPosition = new ArenaPoint(p.X, p.Z + (p.Z <= 4f ? 3.3f : -3.3f));
             Guard = new GuardMinionStateMachine(stool, stool ? -2 : -1);
             Guard.HitReceived += _arena.OnHit;
         }
@@ -82,6 +84,8 @@ namespace Xingzhe.Arena
 
         internal void TickFrame()
         {
+            if (!_player.Hitstop.IsFrozen)
+                _arena.Boss.TickWetZones();
             if (InShops)
                 return;
             using (_arena.Cues.DeferDelivery())
@@ -138,7 +142,10 @@ namespace Xingzhe.Arena
             if (Guard.TryTakeDamage(hit, _player))
                 _player.ConfirmThrowHit();
             if (splash != null)
+            {
+                _arena.Boss.AddSpill(splash);
                 _arena.Cues.Emit(CombatCueType.WineSplash, BossPhase.P1, durationFrames: 300, prop: prop.Kind);
+            }
         }
 
         private void Advance()

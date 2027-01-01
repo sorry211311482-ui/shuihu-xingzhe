@@ -114,6 +114,27 @@ namespace Xingzhe.Tests.EditMode
         }
 
         [Test]
+        public void WarmupPatrolIsVisibleAndTelegraphsBothAttacksBeforeContact()
+        {
+            Opening.StartWarmup();
+            foreach (string move in new[] { "轻击", "横抡" })
+            {
+                var spawn = Opening.GuardPosition;
+                Steps(10);
+                Assert.That(Opening.Guard.State, Is.EqualTo(GuardMinionState.Patrol));
+                Assert.That(Opening.GuardPosition.X, Is.Not.EqualTo(spawn.X));
+                for (int frame = 0; frame < 100 && Opening.Guard.SwingId == 0; frame++)
+                    Steps(1);
+                Assert.That(Opening.Capture().bossName, Does.Contain(move));
+                Assert.That(Opening.Guard.TryGetActiveHit(out _), Is.False);
+                Steps(move == "轻击" ? 15 : 23);
+                Assert.That(Opening.Capture().bossName, Does.Not.Contain(move));
+                DefeatGuard();
+                Steps(4);
+            }
+        }
+
+        [Test]
         public void GuardParryFreezesBothClocksAndCountsOneContact()
         {
             Opening.StartWarmup();
@@ -155,6 +176,35 @@ namespace Xingzhe.Tests.EditMode
         }
 
         [Test]
+        public void OpeningPuddlesExpireInCombatTimeWithoutStartingTheDuel()
+        {
+            Opening.StartWarmup();
+            _chapter.TryBreakVat(0);
+            Player.Hitstop.Request(4);
+            // Keep the guard in patrol while the spill ages.
+            _chapter.SetPositions(new ArenaPoint(10, 7), default);
+            Steps(4 + 719);
+            Assert.That(_chapter.Boss.WetZoneCount, Is.EqualTo(1));
+            Steps(1);
+            Assert.That(_chapter.Boss.WetZoneCount, Is.Zero);
+            Assert.That(_chapter.Boss.StateFrame, Is.Zero);
+            Assert.That(_chapter.Boss.SwingId, Is.Zero);
+        }
+
+        [Test]
+        public void UnarmedLightWithAPropStillTrainsFistsOnce()
+        {
+            Opening.StartWarmup();
+            Steps(58);
+            Assert.That(Player.TryEquipWeapon(), Is.True);
+            Player.Press(PlayerCommand.Light);
+            Steps(8);
+            Player.ConfirmHit();
+            Assert.That(Player.SmashesRemaining, Is.EqualTo(3));
+            Assert.That(_save.Mastery.Points(WeaponStyle.Unarmed), Is.EqualTo(1));
+        }
+
+        [Test]
         public void GuardThrowCannotDamageBossAndCourtyardRefillPreservesPlayerAndDrop()
         {
             _save.Gourd.TryUpgrade();
@@ -166,6 +216,8 @@ namespace Xingzhe.Tests.EditMode
             Player.Press(PlayerCommand.Interact);
             Steps(13);
             Assert.That(Opening.Guard.Hp, Is.EqualTo(48));
+            Assert.That(_chapter.Boss.WetZoneCount, Is.EqualTo(1));
+            Assert.That(_chapter.Boss.IsWineSoaked, Is.False);
             Assert.That(_chapter.Boss.Hp, Is.EqualTo(1200));
             Steps(20);
             Player.Press(PlayerCommand.Drink);
@@ -186,6 +238,8 @@ namespace Xingzhe.Tests.EditMode
             Assert.That(_chapter.HasDroppedStool, Is.False);
             Assert.That(Player.WeaponKind, Is.EqualTo(PropKind.Stool));
             Assert.That(Player.SmashesRemaining, Is.EqualTo(3));
+            Steps(300);
+            Assert.That(_chapter.Boss.WetZoneCount, Is.Zero);
         }
 
         [Test]

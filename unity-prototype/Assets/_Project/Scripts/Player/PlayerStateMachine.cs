@@ -320,6 +320,7 @@ namespace Xingzhe.Player
         }
 
         private bool CanAfford(PlayerMove move) => Courage.Current >= -_catalog[move].CourageDelta;
+        public bool WillSmashProp => SmashesRemaining > 0 && !CanAfford(PlayerMove.SwitchHeavy);
 
         private void Execute(PlayerCommand command)
         {
@@ -389,6 +390,9 @@ namespace Xingzhe.Player
             }
         }
 
+        private static bool IsBasicAttack(PlayerMove move) =>
+            move >= PlayerMove.Light1 && move <= PlayerMove.Heavy;
+
         private void StartAttack(PlayerMove move)
         {
             PlayerAttack attack = _catalog[move];
@@ -396,7 +400,7 @@ namespace Xingzhe.Player
                 return;
 
             // Capture the acting tier before paying the move's drunk cost.
-            _attackStyle = !HasTemporaryWeapon && move >= PlayerMove.Light1 && move <= PlayerMove.Heavy
+            _attackStyle = !HasTemporaryWeapon && IsBasicAttack(move)
                 ? Loadout.Current : WeaponStyle.Unarmed;
             _attackModifiers = _drunk.Modifiers;
             _hasPoise = _attackModifiers.GrantsLowPoise ||
@@ -467,7 +471,7 @@ namespace Xingzhe.Player
         private DamageInfo BuildHit(PlayerAttack attack, float damage, float posture, int hitstop, float knockback)
         {
             // A style trades direct damage against posture. Never change counter or prop data.
-            if (attack.Move >= PlayerMove.Light1 && attack.Move <= PlayerMove.Heavy)
+            if (IsBasicAttack(attack.Move))
             {
                 if (_attackStyle == WeaponStyle.Staff) { damage *= 0.9f; posture *= 1.2f; }
                 if (_attackStyle == WeaponStyle.Blade) { damage *= 1.1f; posture *= 0.8f; }
@@ -523,7 +527,7 @@ namespace Xingzhe.Player
                 _hitRewarded = true;
                 if (Attack.CourageDelta > 0f)
                     Courage.Add(Attack.CourageDelta);
-                if (Attack.Move >= PlayerMove.Light1 && Attack.Move <= PlayerMove.Heavy && !HasTemporaryWeapon)
+                if (IsBasicAttack(Attack.Move))
                     Practiced?.Invoke(_attackStyle);
             }
         }

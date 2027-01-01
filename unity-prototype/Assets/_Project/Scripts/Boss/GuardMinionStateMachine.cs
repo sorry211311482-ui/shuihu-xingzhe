@@ -34,6 +34,7 @@ namespace Xingzhe.Boss
         public float MaxPosture => _posture.Max;
         public bool IsDead => State == GuardMinionState.Dead;
         public bool CanExecute => State == GuardMinionState.Broken;
+        public bool IsWindingUp => Attacking && StateFrame < Startup;
         public int ExecutionWindowId { get; private set; }
         public float Range => HasStool ? 2.2f : 1.7f;
         public event Action<DamageInfo> HitReceived;
@@ -65,7 +66,7 @@ namespace Xingzhe.Boss
             switch (State)
             {
                 case GuardMinionState.Patrol:
-                    if (distance <= NoticeDistance)
+                    if (_inReach || (distance <= NoticeDistance && StateFrame >= ReactionFrames))
                         Enter(GuardMinionState.Alert);
                     break;
                 case GuardMinionState.Alert:

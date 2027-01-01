@@ -31,11 +31,16 @@ namespace Xingzhe.Tests.EditMode
             string root = RepositoryRoot();
             var entries = BlenderExportManifest.Parse(File.ReadAllText(
                 Path.Combine(root, "blender-assets", "exports", "manifest.json")));
-            CollectionAssert.AreEquivalent(new[]
+            var expected = new List<string>
             {
                 "wusong", "jiangmenshen", "arena_pillar", "zuixianju_gatehouse", "baxian_table",
                 "wooden_stool", "wine_vat_intact", "wine_vat_broken", "wine_gourd", "wine_jar"
-            }, entries.Select(e => e.name));
+            };
+            // The original ten-model export and the complete M3 bundle are both supported.
+            var chapterModels = new[] { "qimei_staff", "xingzhe_blade", "wine_stall_awning" };
+            if (chapterModels.Any(id => File.Exists(Path.Combine(root, "blender-assets", "exports", id + ".fbx"))))
+                expected.AddRange(chapterModels);
+            CollectionAssert.AreEquivalent(expected, entries.Select(e => e.name));
             CollectionAssert.AreEquivalent(new[] { "wusong", "jiangmenshen" },
                 entries.Where(e => e.IsHumanoid).Select(e => e.name));
             foreach (var entry in entries)

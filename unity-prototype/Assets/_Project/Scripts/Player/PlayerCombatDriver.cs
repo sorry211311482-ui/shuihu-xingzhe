@@ -90,9 +90,9 @@ namespace Xingzhe.Player
 
         private void SelectWeapon(bool staff, bool blade, bool toggle)
         {
-            if (_encounter?.IsComplete == true)
+            if (_encounter?.Opening == null || _encounter.IsComplete)
                 return;
-            if (_encounter?.Opening?.InShops == true)
+            if (_encounter.Opening.InShops)
             {
                 if (staff || blade)
                     _encounter.Opening.SelectWeapon(staff ? WeaponStyle.Staff : WeaponStyle.Blade);

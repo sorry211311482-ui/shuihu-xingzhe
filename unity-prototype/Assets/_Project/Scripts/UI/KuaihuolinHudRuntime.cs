@@ -172,7 +172,7 @@ namespace Xingzhe.UI
                     ? "C 饮一碗    E 进场    2 哨棒（已选）    3 戒刀"
                     : "C 饮一碗    E 进场    2 哨棒    3 戒刀（已选）";
             else if (_encounter.Player.HasTemporaryWeapon)
-                line = "重击挥砸    E 投掷";
+                line = _encounter.Player.WillSmashProp ? "重击挥砸    E 投掷" : "E 投掷";
             else if (kit.StaffBroken)
                 line = "哨棒已折    拳脚";
             else if (kit.Current != WeaponStyle.Unarmed)

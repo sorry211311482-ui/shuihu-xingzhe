@@ -54,6 +54,8 @@ namespace Xingzhe.Editor
                         ImportTexture("jiu_banner.png");
                         ImportTexture("zuixianju_plaque.png");
                     }
+                    else if (entry.name == "wine_stall_awning")
+                        ImportTexture("wusan_banner.png");
 
                     // Preserve the destination metadata and GUID across art revisions.
                     File.Copy(source, target, overwrite: true);
@@ -93,15 +95,21 @@ namespace Xingzhe.Editor
 
         private void OnPostprocessMaterial(Material material)
         {
-            if (assetPath != BlenderExportManifest.ModelDirectory + "zuixianju_gatehouse.fbx")
-                return;
             string fileName;
-            switch (material.name)
+            if (assetPath == BlenderExportManifest.ModelDirectory + "wine_stall_awning.fbx" &&
+                material.name == "Wusan_Banner_Mat")
+                fileName = "wusan_banner.png";
+            else if (assetPath == BlenderExportManifest.ModelDirectory + "zuixianju_gatehouse.fbx")
             {
-                case "Jiu_Banner_Mat": fileName = "jiu_banner.png"; break;
-                case "Zuixianju_Plaque_Mat": fileName = "zuixianju_plaque.png"; break;
-                default: return;
+                switch (material.name)
+                {
+                    case "Jiu_Banner_Mat": fileName = "jiu_banner.png"; break;
+                    case "Zuixianju_Plaque_Mat": fileName = "zuixianju_plaque.png"; break;
+                    default: return;
+                }
             }
+            else
+                return;
             var image = AssetDatabase.LoadAssetAtPath<Texture2D>(BlenderExportManifest.ModelDirectory + fileName);
             if (image != null)
                 material.mainTexture = image;
@@ -153,7 +161,9 @@ namespace Xingzhe.Editor
         private void OnPostprocessModel(GameObject model)
         {
             BlenderExport entry = Entry();
-            if (entry == null || entry.IsHumanoid)
+            // No duplicate actor colliders on hand-held props or solid boxes across an open stall.
+            if (entry == null || entry.IsHumanoid || entry.name == "qimei_staff" ||
+                entry.name == "xingzhe_blade" || entry.name == "wine_stall_awning")
                 return;
 
             // Work in metres before parenting. FBX roots may include an axis or unit conversion.
