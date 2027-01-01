@@ -188,7 +188,7 @@ namespace Xingzhe.Editor
             {
                 House(i*7,11,9,lime);
                 House(i*7,19,6,brick);
-                for(int n=0;n<4;n++) Person("街坊",i*2.26f,46+n*6+i,n%2==0 ? pine : ink);
+                for(int n=0;n<4;n++) Person("街坊",i*2.26f,n==2 ? (i>0 ? 62 : 54) : 46+n*6+i,n%2==0 ? pine : ink);
             }
             Block("公案",timber,-2.35f,.54f,12,2.4f,1.08f,1.2f);
             Person("知县",-2.4f,13.1f,vermilion);

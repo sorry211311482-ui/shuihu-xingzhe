@@ -180,7 +180,12 @@ namespace Xingzhe.Arena
                 step==Street.Crowd ? z>=56 :
                 step==Street.Brother ? use && z>=56 : z>=71;
             if(!next) return;
-            if(step==Street.Entry || step==Street.Crowd)
+            if(step==Street.Crowd)
+            {
+                BeginReunion();
+                return;
+            }
+            if(step==Street.Entry)
             {
                 if(journey.AdvanceStreet(step)) Persist();
                 return;
@@ -196,14 +201,14 @@ namespace Xingzhe.Arena
                 case Street.Entry: return "紫石街    沿青石路走向炊饼摊    Shift / 按下左摇杆 奔跑";
                 case Street.Crowd: return "街坊：打虎的武二郎来了！    武松抬手作揖。\n穿过人群，往前走。";
                 case Street.Brother: return z<56 ? "回到前方饼摊旁" :
-                    "人声里有人轻轻喊了声「二郎」。\n武松：哥哥？    武大：我叫你三条街了。\nE / A 接过炊饼担";
+                    "E / A 接过炊饼担";
                 case Street.Carry:
                     if(z>=58 && z<=61 && !journey.Offered) return "武大：东头补鞋的，给他捎一个？\nE / A 答应送饼，或径直回家";
                     if(z>=63 && z<=65 && journey.Offered)
                         return journey.Delivered ? "鞋匠：你哥哥拿根绳子来，比这么长。满街找不出第二双。" : "补鞋摊    E / A 把饼搁在针线筐边";
                     if(z>=66 && z<=69) return "王婆：武大，今儿收得早！    武大：我兄弟回来了！";
                     if(journey.Offered && !journey.Delivered) return "将饼捎给右边的补鞋匠，或直走回家。";
-                    return "武松：满街都在叫，偏你这一声轻。    武大：那你还听得见？\n武松：听得见。    陪哥哥走到红灯下";
+                    return "陪哥哥走到红灯下";
                 case Street.Door: return "武大：上头那钉眼是我踮脚钉歪的。    武松：下头那个呢？\n门内：我钉的。你哥哥挂得着。    E / A 进屋";
                 case Street.Kitchen:
                     return holding ? "回到左侧方桌旁，按 E / A 摆好三只碗" : "潘金莲：还擦？饭都凉了。二叔，劳你把碗摆了。\n走向后灶，E / A 取碗";
