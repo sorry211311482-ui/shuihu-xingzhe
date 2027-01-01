@@ -146,39 +146,99 @@ def build_wine_vat_intact() -> dict[str, object]:
     return export_asset("wine_vat_intact")
 
 
+def _create_curved_shard(
+    name: str,
+    arc_rad: float,
+    radius: float,
+    height: float,
+    thickness: float,
+    location: tuple[float, float, float],
+    rotation: tuple[float, float, float],
+    pal: dict[str, bpy.types.Material],
+    parent: bpy.types.Object,
+) -> bpy.types.Object:
+    """Create a realistic curved broken ceramic vat shard with glazed exterior & terracotta edge."""
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    segs = 6
+    outer_bot, outer_top, inner_bot, inner_top = [], [], [], []
+    for s in range(segs + 1):
+        u = s / segs
+        ang = (u - 0.5) * arc_rad
+        jagged_h = height * (0.72 + 0.28 * math.sin(u * math.pi) + 0.08 * math.cos(u * 9.0))
+        ro = radius
+        ri = max(0.05, radius - thickness)
+        outer_bot.append(bm.verts.new((ro * math.cos(ang), ro * math.sin(ang), 0.0)))
+        outer_top.append(bm.verts.new((ro * math.cos(ang), ro * math.sin(ang), jagged_h)))
+        inner_bot.append(bm.verts.new((ri * math.cos(ang), ri * math.sin(ang), 0.0)))
+        inner_top.append(bm.verts.new((ri * math.cos(ang), ri * math.sin(ang), jagged_h)))
+
+    for s in range(segs):
+        f1 = bm.faces.new((outer_bot[s], outer_bot[s + 1], outer_top[s + 1], outer_top[s]))
+        f1.material_index = 0
+        f2 = bm.faces.new((inner_bot[s + 1], inner_bot[s], inner_top[s], inner_top[s + 1]))
+        f2.material_index = 0
+        f3 = bm.faces.new((outer_top[s], outer_top[s + 1], inner_top[s + 1], inner_top[s]))
+        f3.material_index = 1
+        f4 = bm.faces.new((outer_bot[s + 1], outer_bot[s], inner_bot[s], inner_bot[s + 1]))
+        f4.material_index = 1
+
+    f_l = bm.faces.new((outer_bot[0], outer_top[0], inner_top[0], inner_bot[0]))
+    f_l.material_index = 1
+    f_r = bm.faces.new((outer_top[-1], outer_bot[-1], inner_bot[-1], inner_top[-1]))
+    f_r.material_index = 1
+
+    # Recenter around shard centroid, apply rotation, and snap lowest vertex cleanly onto ground (z >= 0.005)
+    center = sum((v.co for v in bm.verts), Vector((0.0, 0.0, 0.0))) / len(bm.verts)
+    for v in bm.verts:
+        v.co -= center
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+
+    obj = bpy.data.objects.new(name, mesh)
+    obj.rotation_euler = rotation
+    rot_mat = obj.rotation_euler.to_matrix()
+    min_world_z = min((rot_mat @ v.co).z for v in mesh.vertices)
+    obj.location = (location[0], location[1], max(location[2], -min_world_z + 0.005))
+    link_obj(obj, parent)
+    obj.data.materials.append(pal["vat_glaze"])
+    obj.data.materials.append(pal["vat_clay_edge"])
+    set_smooth(obj, True)
+    return obj
+
+
 def build_wine_vat_broken() -> dict[str, object]:
     reset_scene()
     pal = get_palette()
     root = make_empty("WineVat_Broken_Root")
 
-    # Build a thick-walled vat mesh with a jagged breach on the front-right (-Y / +X side)
+    # Dramatically shattered vat: entire upper-front & sides blown out so it is unmistakably broken
+    # from every camera angle (OTS, top-down, close-ups). Back wall rises jaggedly to ~0.74m,
+    # front wall shattered down to ~0.22m exposing hollow interior & thick terracotta fracture rim.
     outer_profile = [
         (0.32, 0.00),
         (0.35, 0.06),
         (0.41, 0.20),
-        (0.47, 0.38),
-        (0.505, 0.58),
-        (0.495, 0.74),
-        (0.445, 0.88),
-        (0.390, 0.99),
-        (0.365, 1.05),
-        (0.410, 1.10),
-        (0.415, 1.15),
-        (0.370, 1.15),
+        (0.46, 0.34),
+        (0.495, 0.48),
+        (0.505, 0.60),
+        (0.495, 0.72),
+        (0.460, 0.84),
     ]
-    wall_t = 0.042
+    wall_t = 0.046
     segs = 36
 
-    # Breach center at angle = -pi/3 (front-right)
-    breach_center = -math.pi * 0.35
+    # Front faces -Y in Blender (= +Z in Three.js, directly toward the OTS camera!)
+    front_ang = -math.pi * 0.55
 
     def is_breached(ang: float, z: float) -> bool:
-        # Shortest signed angular distance
-        d = (ang - breach_center + math.pi) % (2.0 * math.pi) - math.pi
-        # Jagged V-shaped notch wider near top, narrowing down to z=0.28
-        jagged = 0.06 * math.sin(ang * 9.0) + 0.04 * math.cos(z * 14.0)
-        z_floor = 0.26 + 0.95 * (abs(d) ** 1.35) + jagged
-        return z > z_floor and abs(d) < 1.15
+        d = (ang - front_ang + math.pi) % (2.0 * math.pi) - math.pi
+        # Low jagged rim in front (z ~ 0.18..0.28), rising toward back (z ~ 0.68..0.82)
+        jagged = 0.055 * math.sin(ang * 7.0 + 0.4) + 0.035 * math.cos(ang * 13.0)
+        z_floor = 0.19 + 0.56 * ((abs(d) / math.pi) ** 1.15) + jagged
+        return z > z_floor
 
     mesh = bpy.data.meshes.new("WineVat_BrokenBody")
     bm = bmesh.new()
@@ -198,7 +258,6 @@ def build_wine_vat_broken() -> dict[str, object]:
         outer_rings.append(oring)
         inner_rings.append(iring)
 
-    # Track which quads exist so we can cap the broken rim with exposed clay thickness
     kept = [[False] * segs for _ in range(len(outer_profile) - 1)]
     for i in range(len(outer_profile) - 1):
         z_mid = 0.5 * (outer_profile[i][1] + outer_profile[i + 1][1])
@@ -207,40 +266,32 @@ def build_wine_vat_broken() -> dict[str, object]:
             if not is_breached(ang, z_mid):
                 kept[i][s] = True
                 sn = (s + 1) % segs
-                # Outer face
                 f_out = bm.faces.new((outer_rings[i][s], outer_rings[i][sn], outer_rings[i + 1][sn], outer_rings[i + 1][s]))
                 f_out.material_index = 0
-                # Inner face (reversed winding)
                 f_in = bm.faces.new((inner_rings[i][sn], inner_rings[i][s], inner_rings[i + 1][s], inner_rings[i + 1][sn]))
                 f_in.material_index = 0
 
-    # Bottom cap
     f_bot = bm.faces.new(list(reversed(outer_rings[0])))
     f_bot.material_index = 0
     f_bot_in = bm.faces.new(inner_rings[0])
     f_bot_in.material_index = 0
 
-    # Cap exposed broken wall edges with terracotta clay material (material_index = 1)
     rows = len(outer_profile) - 1
     for i in range(rows):
         for s in range(segs):
             if not kept[i][s]:
                 continue
             sn = (s + 1) % segs
-            # Top exposed edge
             if i == rows - 1 or not kept[i + 1][s]:
                 f = bm.faces.new((outer_rings[i + 1][s], outer_rings[i + 1][sn], inner_rings[i + 1][sn], inner_rings[i + 1][s]))
-                f.material_index = 0 if i == rows - 1 else 1
-            # Bottom exposed edge
+                f.material_index = 1
             if i > 0 and not kept[i - 1][s]:
                 f = bm.faces.new((outer_rings[i][sn], outer_rings[i][s], inner_rings[i][s], inner_rings[i][sn]))
                 f.material_index = 1
-            # Left exposed edge
             sp = (s - 1) % segs
             if not kept[i][sp]:
                 f = bm.faces.new((outer_rings[i][s], outer_rings[i + 1][s], inner_rings[i + 1][s], inner_rings[i][s]))
                 f.material_index = 1
-            # Right exposed edge
             if not kept[i][sn]:
                 f = bm.faces.new((outer_rings[i + 1][sn], outer_rings[i][sn], inner_rings[i][sn], inner_rings[i + 1][sn]))
                 f.material_index = 1
@@ -255,41 +306,55 @@ def build_wine_vat_broken() -> dict[str, object]:
     body_obj.data.materials.append(pal["vat_clay_edge"])
     set_smooth(body_obj, True)
 
-    _add_vat_rope(root, pal, broken=True)
-
-    # Scattered earthenware shards on the ground around the breach
-    shard_specs = [
-        ((0.48, -0.52, 0.025), (0.24, 0.18, 0.032), (0.12, -0.08, 0.5)),
-        ((0.68, -0.34, 0.022), (0.19, 0.15, 0.028), (-0.1, 0.15, 1.2)),
-        ((0.26, -0.66, 0.020), (0.22, 0.13, 0.028), (0.08, 0.12, -0.4)),
-        ((0.60, -0.65, 0.018), (0.15, 0.12, 0.025), (-0.15, 0.05, 2.1)),
-        ((0.82, -0.55, 0.016), (0.13, 0.10, 0.022), (0.05, -0.1, 0.9)),
-        ((0.12, -0.58, 0.018), (0.16, 0.11, 0.024), (0.1, 0.04, 1.6)),
-        ((0.42, -0.78, 0.015), (0.14, 0.09, 0.022), (-0.08, -0.06, 2.7)),
+    # Snapped hemp rope draped across the broken lower wall & ground
+    snapped_rope_pts = [
+        (-0.48, 0.22, 0.54),
+        (-0.52, -0.05, 0.40),
+        (-0.50, -0.34, 0.22),
+        (-0.58, -0.52, 0.03),
+        (-0.42, -0.74, 0.02),
     ]
-    for idx, (loc, sz, rot) in enumerate(shard_specs):
-        create_box(
-            f"VatShard_{idx}",
-            size=sz,
-            location=loc,
-            rotation=rot,
-            mat=pal["vat_glaze"],
-            bevel=0.008,
-            parent=root,
-            smooth=True,
-        )
+    create_tube_along_points("VatRope_Snapped", snapped_rope_pts, radius=0.015, segments=8, closed=False, mat=pal["hemp_rope"], parent=root)
 
-    # Pouring amber wine stream + organic puddle at the base
+    # Residual amber wine pooled inside the broken bottom
+    create_cylinder(
+        "VatWine_InteriorPool",
+        radius_bottom=0.36,
+        radius_top=0.37,
+        depth=0.02,
+        segments=24,
+        location=(0.0, 0.0, 0.16),
+        mat=pal["wine_liquid"],
+        parent=root,
+    )
+
+    # 10 large curved earthenware shards scattered clearly on the ground around the front & sides
+    shard_specs = [
+        (0.72, 0.46, 0.34, 0.042, (-0.18, -0.72, 0.065), (1.38, 0.15, 0.45)),
+        (0.65, 0.48, 0.30, 0.040, (0.42, -0.66, 0.058), (1.42, -0.18, -0.85)),
+        (0.58, 0.44, 0.28, 0.038, (-0.64, -0.56, 0.052), (1.35, 0.22, 1.30)),
+        (0.55, 0.45, 0.25, 0.036, (0.76, -0.36, 0.048), (1.48, -0.12, -1.60)),
+        (0.52, 0.42, 0.22, 0.035, (0.14, -0.96, 0.045), (1.44, 0.10, 2.25)),
+        (0.48, 0.40, 0.22, 0.034, (-0.48, -0.98, 0.044), (1.36, -0.20, 0.90)),
+        (0.46, 0.42, 0.20, 0.034, (0.56, -0.94, 0.042), (1.46, 0.14, -2.40)),
+        (0.44, 0.40, 0.18, 0.032, (-0.82, -0.18, 0.040), (1.40, 0.12, 2.75)),
+        (0.40, 0.38, 0.16, 0.030, (0.28, -0.54, 0.038), (1.45, -0.08, 0.15)),
+        (0.38, 0.38, 0.16, 0.030, (-0.30, -0.52, 0.038), (1.38, 0.18, -1.15)),
+    ]
+    for idx, (arc, rad, h, thick, loc, rot) in enumerate(shard_specs):
+        _create_curved_shard(f"VatShard_{idx}", arc, rad, h, thick, loc, rot, pal, root)
+
+    # Flowing amber wine spill pouring out over the front broken lip into the wet zone
     pour_pts = [
-        (0.18, -0.24, 0.34),
-        (0.32, -0.40, 0.25),
-        (0.42, -0.52, 0.12),
-        (0.46, -0.60, 0.02),
+        (-0.04, -0.24, 0.18),
+        (-0.08, -0.44, 0.14),
+        (-0.10, -0.60, 0.05),
+        (-0.12, -0.78, 0.015),
     ]
     create_tube_along_points(
         "VatWine_Stream",
         pour_pts,
-        radius=[0.09, 0.075, 0.065, 0.11],
+        radius=[0.11, 0.12, 0.14, 0.22],
         segments=12,
         closed=False,
         mat=pal["wine_liquid"],
@@ -297,11 +362,11 @@ def build_wine_vat_broken() -> dict[str, object]:
     )
     create_cylinder(
         "VatWine_Puddle",
-        radius_bottom=0.52,
-        radius_top=0.50,
+        radius_bottom=0.82,
+        radius_top=0.80,
         depth=0.012,
-        segments=28,
-        location=(0.45, -0.62, 0.007),
+        segments=32,
+        location=(-0.08, -0.78, 0.008),
         mat=pal["wine_liquid"],
         parent=root,
     )

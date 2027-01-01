@@ -302,11 +302,11 @@ def build_zuixianju_gatehouse() -> dict[str, object]:
             create_box(f"Rail_Bal_{bay_name}_{b_i}", (0.06, 0.06, 0.72), (bx, -1.65, 0.91), mat=pal["wood_aged"], parent=root)
 
     # 6. Framed "醉仙居" tavern signboard plaque (匾额) centered on front lintel
-    create_box("Gate_Plaque_Frame", (3.1, 0.16, 1.05), (0.0, -1.88, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["gold_trim"], bevel=0.018, parent=root)
-    create_box("Gate_Plaque_Board", (2.82, 0.14, 0.82), (0.0, -1.91, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["wood_plaque"], bevel=0.01, parent=root)
-    # 3 gold calligraphic glyph accents on the plaque
-    for idx, gx in enumerate((-0.82, 0.0, 0.82)):
-        create_box(f"Gate_Plaque_Glyph_{idx}", (0.48, 0.04, 0.48), (gx, -1.98, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["gold_trim"], bevel=0.006, parent=root)
+    # Clean frame + board + front text anchor (web viewer maps offline CanvasTexture "醉仙居" flush onto anchor)
+    create_box("Gate_Plaque_Frame", (3.2, 0.16, 1.08), (0.0, -1.88, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["gold_trim"], bevel=0.018, parent=root)
+    create_box("Gate_Plaque_Board", (2.92, 0.14, 0.84), (0.0, -1.91, 3.95), rotation=(0.14, 0.0, 0.0), mat=pal["wood_plaque"], bevel=0.01, parent=root)
+    plaque_anchor = make_empty("Gate_Plaque_TextAnchor", location=(0.0, -1.985, 3.94), parent=root)
+    plaque_anchor.rotation_euler = (0.14, 0.0, 0.0)
 
     # 7. Curved Northern Song tiled roof with flying eaves (飞檐翘角 + 瓦顶)
     _build_curved_song_roof("Gate_Roof", width=17.4, depth=5.6, base_z=4.58, ridge_h=1.85, pal=pal, parent=root)

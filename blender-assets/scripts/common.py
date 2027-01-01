@@ -441,13 +441,15 @@ def create_tube_along_points(
     return obj
 
 
-def compute_scene_stats() -> dict[str, int]:
-    """Compute evaluated mesh counts across the current scene."""
+def compute_scene_stats() -> dict[str, float | int]:
+    """Compute evaluated mesh counts and world-space bounding dimensions across the scene."""
     depsgraph = bpy.context.evaluated_depsgraph_get()
     verts = 0
     faces = 0
     tris = 0
     meshes = 0
+    min_v = Vector((1e9, 1e9, 1e9))
+    max_v = Vector((-1e9, -1e9, -1e9))
     for obj in bpy.context.scene.objects:
         if obj.type != "MESH":
             continue
@@ -458,8 +460,30 @@ def compute_scene_stats() -> dict[str, int]:
         faces += len(me.polygons)
         me.calc_loop_triangles()
         tris += len(me.loop_triangles)
+        mw = eval_obj.matrix_world
+        for v in me.vertices:
+            wv = mw @ v.co
+            min_v.x = min(min_v.x, wv.x)
+            min_v.y = min(min_v.y, wv.y)
+            min_v.z = min(min_v.z, wv.z)
+            max_v.x = max(max_v.x, wv.x)
+            max_v.y = max(max_v.y, wv.y)
+            max_v.z = max(max_v.z, wv.z)
         eval_obj.to_mesh_clear()
-    return {"meshes": meshes, "verts": verts, "faces": faces, "tris": tris}
+    if meshes == 0:
+        min_v = Vector((0.0, 0.0, 0.0))
+        max_v = Vector((0.0, 0.0, 0.0))
+    return {
+        "meshes": meshes,
+        "verts": verts,
+        "faces": faces,
+        "tris": tris,
+        "width_m": round(max_v.x - min_v.x, 3),
+        "depth_m": round(max_v.y - min_v.y, 3),
+        "height_m": round(max_v.z - min_v.z, 3),
+        "min_z": round(min_v.z, 3),
+        "max_z": round(max_v.z, 3),
+    }
 
 
 def export_asset(asset_name: str) -> dict[str, object]:

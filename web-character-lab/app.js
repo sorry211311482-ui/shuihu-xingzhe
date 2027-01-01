@@ -164,10 +164,47 @@ async function initArena3D() {
     return;
   }
 
-  // 1. 北侧醉仙居北宋门楼（含飞檐翘角、木廊柱、栏杆、瓦顶、红幌酒旗）
+  // 1. 北侧醉仙居北宋门楼（含飞檐翘角、木廊柱、栏杆、瓦顶、红幌酒旗与离线“醉仙居”匾额）
   const gatehouse = assets.gatehouse;
   gatehouse.position.set(0, 0, -10.5);
   scene.add(gatehouse);
+
+  // 离线 CanvasTexture 绘制“醉仙居”金字黑底匾额，贴合门楼匾额锚点
+  const plaqueCanvas = document.createElement('canvas');
+  plaqueCanvas.width = 1024;
+  plaqueCanvas.height = 300;
+  const pctx = plaqueCanvas.getContext('2d');
+  if (pctx) {
+    pctx.fillStyle = '#1b120e';
+    pctx.fillRect(0, 0, plaqueCanvas.width, plaqueCanvas.height);
+    pctx.strokeStyle = '#d4a046';
+    pctx.lineWidth = 10;
+    pctx.strokeRect(20, 20, plaqueCanvas.width - 40, plaqueCanvas.height - 40);
+    pctx.lineWidth = 3;
+    pctx.strokeRect(34, 34, plaqueCanvas.width - 68, plaqueCanvas.height - 68);
+    pctx.fillStyle = '#e8b85a';
+    pctx.font = '700 176px "Songti SC", "STSong", "Kaiti SC", "PingFang SC", Georgia, serif';
+    pctx.textAlign = 'center';
+    pctx.textBaseline = 'middle';
+    pctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+    pctx.shadowBlur = 8;
+    pctx.shadowOffsetY = 4;
+    pctx.fillText('醉  仙  居', plaqueCanvas.width / 2, plaqueCanvas.height / 2 + 8);
+  }
+  const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+  plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  const plaqueMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.86, 0.80),
+    new THREE.MeshStandardMaterial({ map: plaqueTex, roughness: 0.48, metalness: 0.18 })
+  );
+  const plaqueAnchor = gatehouse.getObjectByName('Gate_Plaque_TextAnchor');
+  if (plaqueAnchor) {
+    plaqueAnchor.add(plaqueMesh);
+  } else {
+    plaqueMesh.position.set(0, 3.94, 1.99);
+    plaqueMesh.rotation.x = 0.14;
+    gatehouse.add(plaqueMesh);
+  }
 
   const banners = ['Banner_0', 'Banner_1', 'Banner_2']
     .map((name) => gatehouse.getObjectByName(name))
@@ -298,8 +335,8 @@ async function initArena3D() {
   const camPresets = {
     ots: { pos: [1.3, 2.4, 7.3], target: [0, 1.25, -0.4] },
     top: { pos: [0, 22.5, 0.01], target: [0, 0, 0] },
-    wusong: { pos: [1.7, 1.65, 5.2], target: [0, 1.05, 2.6] },
-    jiang: { pos: [-2.1, 1.9, 1.0], target: [0, 1.22, -2.1] },
+    wusong: { pos: [-1.45, 1.48, 0.35], target: [0, 1.02, 2.6] },
+    jiang: { pos: [-1.95, 1.75, 0.85], target: [0, 1.15, -2.1] },
   };
 
   let camLerpTarget = null;
@@ -360,15 +397,15 @@ async function initArena3D() {
       b.rotation.z = Math.cos(t * 1.4 + i) * 0.05;
     });
 
-    // 重置角色基础变换
+    // 重置角色基础变换（Three.js 右手系：手臂/腿沿 -Y 向下，+X 旋转向前摆 -Z；躯干沿 +Y 向上，-X 旋转前倾 -Z）
     wusong.root.position.set(0, 0, 2.6);
     wusong.root.rotation.set(0, 0, 0);
     wusong.pelvis.position.y = wusong.basePelvisY;
     wusong.pelvis.rotation.set(0, 0, 0);
-    wusong.leftArm.rotation.set(-0.4, 0, 0.12);
-    wusong.rightArm.rotation.set(-0.55, 0, -0.12);
-    wusong.leftLeg.rotation.set(0, 0, 0);
-    wusong.rightLeg.rotation.set(0, 0, 0);
+    wusong.leftArm.rotation.set(0.56, 0.14, -0.16);
+    wusong.rightArm.rotation.set(0.74, -0.16, 0.18);
+    wusong.leftLeg.rotation.set(0.14, 0, -0.04);
+    wusong.rightLeg.rotation.set(-0.14, 0, 0.04);
     if (wusong.hipGourd) {
       wusong.hipGourd.rotation.z = wusong.baseGourdRotZ + Math.sin(t * 2.4) * 0.05;
     }
@@ -376,8 +413,10 @@ async function initArena3D() {
     jiang.root.position.set(0, 0, -2.1);
     jiang.pelvis.position.y = jiang.basePelvisY;
     jiang.pelvis.rotation.set(0, 0, 0);
-    jiang.leftArm.rotation.set(-0.45, 0, 0.25);
-    jiang.rightArm.rotation.set(-0.45, 0, -0.25);
+    jiang.leftArm.rotation.set(0.46, 0.12, -0.22);
+    jiang.rightArm.rotation.set(0.54, -0.12, 0.22);
+    jiang.leftLeg.rotation.set(0.10, 0, -0.05);
+    jiang.rightLeg.rotation.set(-0.10, 0, 0.05);
 
     if (activePose === 'idle') {
       wusong.pelvis.position.y += Math.sin(t * 2.4) * 0.025;
@@ -385,34 +424,36 @@ async function initArena3D() {
     } else if (activePose === 'tipsy') {
       wusong.root.position.x = Math.sin(t * 1.8) * 0.65;
       wusong.pelvis.rotation.z = Math.sin(t * 2.2) * 0.18;
-      wusong.leftArm.rotation.x = -0.9 + Math.sin(t * 3) * 0.25;
-      wusong.rightArm.rotation.x = -0.35 - Math.sin(t * 3) * 0.25;
+      wusong.leftArm.rotation.set(0.88 + Math.sin(t * 3) * 0.25, 0.18, -0.22);
+      wusong.rightArm.rotation.set(0.42 - Math.sin(t * 3) * 0.25, -0.12, 0.24);
       if (wusong.hipGourd) {
         wusong.hipGourd.rotation.z = wusong.baseGourdRotZ + Math.sin(t * 3.2) * 0.22;
       }
     } else if (activePose === 'feint') {
       wusong.pelvis.position.y = wusong.basePelvisY - 0.10;
-      wusong.pelvis.rotation.set(0.22, -0.28, 0.24 + Math.sin(t * 3.2) * 0.08);
-      wusong.leftArm.rotation.set(0.25, 0, 0.65);
-      wusong.rightArm.rotation.set(0.18, 0, -0.55);
-      jiang.rightArm.rotation.set(-1.35 + Math.sin(t * 3) * 0.15, 0, -0.15);
+      wusong.pelvis.rotation.set(-0.20, -0.28, 0.22 + Math.sin(t * 3.2) * 0.08);
+      wusong.leftArm.rotation.set(0.18, 0, -0.58);
+      wusong.rightArm.rotation.set(0.12, 0, 0.52);
+      jiang.rightArm.rotation.set(2.15 + Math.sin(t * 3) * 0.15, -0.1, 0.18);
     } else if (activePose === 'yuanyang') {
       const k = (Math.sin(t * 3.6) + 1) * 0.5;
       wusong.root.position.set(0.55 * (1 - k), 0.18 * k, 1.4 - 1.3 * k);
-      wusong.pelvis.rotation.set(-0.35 * k, 0.45, 0.18);
-      wusong.rightLeg.rotation.x = -1.45 * k;
-      wusong.leftLeg.rotation.x = -0.45 * (1 - k);
-      jiang.pelvis.rotation.x = -0.28 * k;
+      wusong.pelvis.rotation.set(0.32 * k, 0.42, 0.16);
+      wusong.rightLeg.rotation.x = 1.42 * k;
+      wusong.leftLeg.rotation.x = 0.42 * (1 - k);
+      wusong.leftArm.rotation.set(0.85, 0.2, -0.35);
+      wusong.rightArm.rotation.set(0.55, -0.2, 0.42);
+      jiang.pelvis.rotation.x = 0.28 * k;
       jiang.root.position.z = -2.1 - 0.6 * k;
     } else if (activePose === 'charge') {
       const c = (t * 0.8) % 1;
       jiang.root.position.z = -3.8 + c * 4.5;
-      jiang.pelvis.rotation.x = 0.34;
-      jiang.leftArm.rotation.x = -1.2;
-      jiang.rightArm.rotation.x = -1.2;
+      jiang.pelvis.rotation.x = -0.32;
+      jiang.leftArm.rotation.set(1.15, 0.15, -0.18);
+      jiang.rightArm.rotation.set(1.15, -0.15, 0.18);
     } else if (activePose === 'drink') {
-      wusong.leftArm.rotation.set(-2.15, -0.35, 0.35);
-      wusong.pelvis.rotation.x = -0.22;
+      wusong.leftArm.rotation.set(2.08, 0.35, -0.28);
+      wusong.pelvis.rotation.x = 0.18;
     }
 
     if (camLerpTarget) {

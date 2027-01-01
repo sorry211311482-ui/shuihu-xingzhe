@@ -31,11 +31,12 @@ def main() -> None:
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
     print("\n=== Kuaihuolin Blender Asset Build Summary ===")
-    print(f"{'Asset':<22} {'Tris':>8} {'Faces':>8} {'GLB (KB)':>10} {'FBX (KB)':>10} {'BLEND (KB)':>11}")
-    print("-" * 75)
+    print(f"{'Asset':<22} {'H (m)':>6} {'Tris':>8} {'Faces':>8} {'GLB (KB)':>10} {'FBX (KB)':>10} {'BLEND (KB)':>11}")
+    print("-" * 82)
     for item in manifest:
         print(
             f"{item['name']:<22} "
+            f"{item['height_m']:>6.3f} "
             f"{item['tris']:>8,} "
             f"{item['faces']:>8,} "
             f"{item['glb_bytes']/1024:>10.1f} "
