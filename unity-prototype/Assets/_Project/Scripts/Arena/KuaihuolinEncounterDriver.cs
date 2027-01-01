@@ -15,6 +15,7 @@ namespace Xingzhe.Arena
     public sealed class KuaihuolinEncounterDriver : MonoBehaviour
     {
         [SerializeField] private Transform[] _tables = Array.Empty<Transform>();
+        [SerializeField] private Transform[] _brokenVats = Array.Empty<Transform>();
         [SerializeField] private bool _drunkSwayEnabled = true;
         [SerializeField] private bool _reducedMotion = false;
         private JiangMenshenDriver _boss;
@@ -27,6 +28,7 @@ namespace Xingzhe.Arena
         private bool _restart;
 
         public KuaihuolinEncounter Encounter { get; private set; }
+        public bool ReducedMotion => _reducedMotion;
         // A cue or RoundReset can arrive before LateUpdate publishes the dirty snapshot.
         public HudViewState Hud => CombatHudPresenter.Present(
             CombatHudPresenter.Capture(Encounter.Player, Encounter.Boss), _drunkSwayEnabled, _reducedMotion);
@@ -72,6 +74,8 @@ namespace Xingzhe.Arena
             Place(_boss.transform, KuaihuolinLayout.BossSpawn, 180f);
             foreach (Transform table in _tables)
                 if (table != null) table.gameObject.SetActive(true);
+            foreach (Transform debris in _brokenVats)
+                if (debris != null) debris.gameObject.SetActive(false);
             _player.BindRound(Encounter);
             _boss.BindRound(Encounter);
         }
@@ -110,7 +114,11 @@ namespace Xingzhe.Arena
             if (index < 0)
                 return;
             if (cue.Type == CombatCueType.VatBroken)
+            {
                 _boss.HideVat(index);
+                if (index < _brokenVats.Length && _brokenVats[index] != null)
+                    _brokenVats[index].gameObject.SetActive(true);
+            }
             if (cue.Type == CombatCueType.TableFlipped && index < _tables.Length && _tables[index] != null)
                 _tables[index].gameObject.SetActive(false);
             if ((cue.Type == CombatCueType.PropPickedUp || cue.Type == CombatCueType.JarSmashed) && cue.Prop.HasValue)
@@ -142,6 +150,17 @@ namespace Xingzhe.Arena
             SetMovement((Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0),
                 (Input.GetKey(KeyCode.W) ? 1 : 0) - (Input.GetKey(KeyCode.S) ? 1 : 0));
             if (Encounter.IsComplete && Input.GetKeyDown(KeyCode.Return))
+                RequestRestart();
+        }
+#elif ENABLE_INPUT_SYSTEM
+        private void Update()
+        {
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (keys == null)
+                return;
+            SetMovement((keys.dKey.isPressed ? 1 : 0) - (keys.aKey.isPressed ? 1 : 0),
+                (keys.wKey.isPressed ? 1 : 0) - (keys.sKey.isPressed ? 1 : 0));
+            if (Encounter.IsComplete && keys.enterKey.wasPressedThisFrame)
                 RequestRestart();
         }
 #endif

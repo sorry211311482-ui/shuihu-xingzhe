@@ -8,6 +8,8 @@ using Xingzhe.Arena;
 using Xingzhe.Boss;
 using Xingzhe.Combat;
 using Xingzhe.Player;
+using Xingzhe.Presentation;
+using Xingzhe.UI;
 
 namespace Xingzhe.Editor
 {
@@ -38,15 +40,20 @@ namespace Xingzhe.Editor
         {
             var arena = new GameObject("快活林 · 主院").transform;
             BuildCourt(arena);
-            Transform hero = Actor("武松", KuaihuolinLayout.PlayerSpawn, 1.86f, 0.37f, Linen);
+            Transform hero = Actor("武松", "wusong", KuaihuolinLayout.PlayerSpawn, 1.86f, 0.37f, Linen);
             var player = hero.gameObject.AddComponent<PlayerCombatDriver>();
-            Transform enemy = Actor("蒋门神", KuaihuolinLayout.BossSpawn, 2.1f, 0.48f, Ink);
+            hero.gameObject.AddComponent<CombatAnimatorBridge>();
+            Transform enemy = Actor("蒋门神", "jiangmenshen", KuaihuolinLayout.BossSpawn, 2.1f, 0.48f, Ink);
             enemy.localRotation = Quaternion.Euler(0f, 180f, 0f);
             var boss = enemy.gameObject.AddComponent<JiangMenshenDriver>();
             var encounter = enemy.gameObject.AddComponent<KuaihuolinEncounterDriver>();
+            enemy.gameObject.AddComponent<CombatAnimatorBridge>();
+            enemy.gameObject.AddComponent<AudioCuePlaceholder>();
+            enemy.gameObject.AddComponent<KuaihuolinHudRuntime>();
 
             var pillars = new Collider[2];
             var vats = new Hurtbox[2];
+            var brokenVats = new Transform[2];
             var tables = new Transform[2];
             var stools = new Transform[2];
             var jars = new Transform[2];
@@ -54,18 +61,35 @@ namespace Xingzhe.Editor
             {
                 string suffix = (i + 1).ToString();
                 const float diameter = KuaihuolinLayout.PillarRadius * 2f;
-                pillars[i] = Part(arena, "立柱 " + suffix, PrimitiveType.Cylinder,
-                    At(KuaihuolinLayout.Pillar(i), 1.8f), new Vector3(diameter, 3.6f, diameter), Red, true)
-                    .GetComponent<Collider>();
+                ArenaPoint pillarPoint = KuaihuolinLayout.Pillar(i);
+                GameObject pillar = Model(arena, "立柱 " + suffix, "arena_pillar", pillarPoint, solid: true)
+                    ?? Part(arena, "立柱 " + suffix, PrimitiveType.Cylinder,
+                        At(pillarPoint, 1.8f), new Vector3(diameter, 3.6f, diameter), Red, true);
+                pillars[i] = pillar.GetComponentInChildren<Collider>();
 
-                GameObject vat = Part(arena, i == 0 ? "大酒缸 A" : "大酒缸 B", PrimitiveType.Cylinder,
-                    At(KuaihuolinLayout.Vat(i), 0.7f), new Vector3(1.5f, 1.4f, 1.5f), Ink, true);
+                string vatName = i == 0 ? "大酒缸 A" : "大酒缸 B";
+                ArenaPoint vatPoint = KuaihuolinLayout.Vat(i);
+                GameObject vat = Model(arena, vatName, "wine_vat_intact", vatPoint, solid: true);
+                if (vat == null)
+                {
+                    vat = Part(arena, vatName, PrimitiveType.Cylinder,
+                        At(vatPoint, 0.7f), new Vector3(1.5f, 1.4f, 1.5f), Ink, true);
+                    Part(vat.transform, "缸口", PrimitiveType.Cylinder, new Vector3(0f, 1f, 0f),
+                        new Vector3(1.04f, 0.12f, 1.04f), Gold);
+                }
                 vats[i] = vat.AddComponent<Hurtbox>();
-                Part(vat.transform, "缸口", PrimitiveType.Cylinder, new Vector3(0f, 1f, 0f),
-                    new Vector3(1.04f, 0.12f, 1.04f), Gold);
+                var broken = Model(arena, "酒缸碎片 " + suffix, "wine_vat_broken", vatPoint);
+                if (broken != null)
+                {
+                    broken.SetActive(false);
+                    brokenVats[i] = broken.transform;
+                }
 
                 tables[i] = Furniture(arena, "八仙桌 " + suffix, KuaihuolinLayout.Table(i), true);
                 stools[i] = Furniture(arena, "木凳 " + suffix, KuaihuolinLayout.Stool(i), false);
+                jars[i] = Model(arena, "小酒坛 " + suffix, "wine_jar", KuaihuolinLayout.Jar(i))?.transform;
+                if (jars[i] != null)
+                    continue;
                 jars[i] = Group(arena, "小酒坛 " + suffix, KuaihuolinLayout.Jar(i));
                 Part(jars[i], "坛身", PrimitiveType.Sphere, new Vector3(0f, 0.3f, 0f),
                     new Vector3(0.55f, 0.6f, 0.55f), Timber);
@@ -83,8 +107,30 @@ namespace Xingzhe.Editor
 
             var transition = new SerializedObject(encounter);
             Assign(transition, "_tables", tables);
+            Assign(transition, "_brokenVats", brokenVats);
             transition.ApplyModifiedPropertiesWithoutUndo();
-            AddView(hero);
+            AddView(hero, encounter);
+        }
+
+        // Keep imported coordinates, materials and prefab linkage below a metre-space gameplay root.
+        // A single missing export, invalid prefab or absent solid proxy only falls back for that object.
+        private static GameObject Model(Transform parent, string name, string id, ArenaPoint point,
+            bool solid = false, bool turn = false)
+        {
+            string path = BlenderExportManifest.ModelDirectory + id + ".fbx";
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            if (prefab == null || prefab.GetComponentInChildren<Renderer>() == null ||
+                (solid && prefab.GetComponentInChildren<Collider>() == null))
+                return null;
+            var instance = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
+            if (instance == null)
+                return null;
+
+            Transform root = Group(parent, name, point);
+            if (turn)
+                root.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            instance.transform.SetParent(root, false);
+            return root.gameObject;
         }
 
         private void BuildCourt(Transform court)
@@ -93,20 +139,25 @@ namespace Xingzhe.Editor
             const float depth = KuaihuolinLayout.Depth;
             Part(court, "青石场地", PrimitiveType.Cube, new Vector3(0f, -0.1f, 0f),
                 new Vector3(width, 0.2f, depth), Stone, true);
+            // The 6 m deep gatehouse sits just beyond the north fence, leaving the court unobstructed.
+            var gate = Model(court, "醉仙居", "zuixianju_gatehouse",
+                new ArenaPoint(0f, depth * 0.5f + 3f), turn: true);
             for (int side = -1; side <= 1; side += 2)
             {
                 Part(court, side < 0 ? "西栅" : "东栅", PrimitiveType.Cube,
                     new Vector3(side * (width + 0.2f) * 0.5f, 0.5f, 0f), new Vector3(0.2f, 1f, depth), Timber, true);
                 Part(court, side < 0 ? "南栅" : "北栅", PrimitiveType.Cube,
                     new Vector3(0f, 0.5f, side * (depth + 0.2f) * 0.5f), new Vector3(width, 1f, 0.2f), Timber, true);
-                Part(court, "醉仙居 · 门柱", PrimitiveType.Cube,
-                    new Vector3(side * 2.4f, 2.1f, depth * 0.5f), new Vector3(0.32f, 4.2f, 0.32f), Timber);
+                if (gate == null)
+                    Part(court, "醉仙居 · 门柱", PrimitiveType.Cube,
+                        new Vector3(side * 2.4f, 2.1f, depth * 0.5f), new Vector3(0.32f, 4.2f, 0.32f), Timber);
             }
-            Part(court, "醉仙居 · 门楣", PrimitiveType.Cube,
-                new Vector3(0f, 3.85f, depth * 0.5f), new Vector3(6.4f, 0.5f, 0.55f), Red);
+            if (gate == null)
+                Part(court, "醉仙居 · 门楣", PrimitiveType.Cube,
+                    new Vector3(0f, 3.85f, depth * 0.5f), new Vector3(6.4f, 0.5f, 0.55f), Red);
         }
 
-        private Transform Actor(string name, ArenaPoint spawn, float height, float radius, Color robe)
+        private Transform Actor(string name, string id, ArenaPoint spawn, float height, float radius, Color robe)
         {
             Transform actor = Group(null, name, spawn);
             var controller = actor.gameObject.AddComponent<CharacterController>();
@@ -117,6 +168,9 @@ namespace Xingzhe.Editor
             actor.gameObject.AddComponent<HitboxController>();
 
             // The root controller is the only collider. Its origin stays at the feet.
+            if (Model(actor, "外观", id, default, turn: true) != null)
+                return actor;
+
             float diameter = radius * 2f;
             Part(actor, "衣袍", PrimitiveType.Capsule, new Vector3(0f, height * 0.43f, 0f),
                 new Vector3(diameter, height * 0.86f, diameter), robe);
@@ -131,6 +185,9 @@ namespace Xingzhe.Editor
 
         private Transform Furniture(Transform parent, string name, ArenaPoint point, bool table)
         {
+            GameObject model = Model(parent, name, table ? "baxian_table" : "wooden_stool", point, solid: table);
+            if (model != null)
+                return model.transform;
             Transform root = Group(parent, name, point);
             float height = table ? 0.8f : 0.4f;
             float width = table ? 1.6f : 1.1f;
@@ -144,7 +201,7 @@ namespace Xingzhe.Editor
             return root;
         }
 
-        private static void AddView(Transform hero)
+        private static void AddView(Transform hero, KuaihuolinEncounterDriver encounter)
         {
             var view = new GameObject("Main Camera") { tag = "MainCamera" };
             view.transform.SetParent(hero, false);
@@ -156,6 +213,7 @@ namespace Xingzhe.Editor
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Linen;
             view.AddComponent<AudioListener>();
+            view.AddComponent<CameraImpulseBridge>().Bind(encounter);
 
             var sun = new GameObject("午后斜阳").AddComponent<Light>();
             sun.type = LightType.Directional;
