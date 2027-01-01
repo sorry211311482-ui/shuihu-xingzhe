@@ -1,8 +1,15 @@
 using System;
 using Xingzhe.Combat;
+using Xingzhe.Environment;
 
 namespace Xingzhe.Player
 {
+    public interface IExecutionTarget
+    {
+        bool CanExecute { get; }
+        bool TryExecute();
+    }
+
     /// <summary>One local combatant. All frame indices are zero-based and exclude hitstop.</summary>
     public sealed class PlayerStateMachine : IMeleeAttacker
     {
@@ -15,6 +22,8 @@ namespace Xingzhe.Player
         private const int DrinkStartup = 16;
         private const int DrinkRecovery = 22;
         private const int FirstKickFrames = 4;
+        private const int ExecutionStartup = 8;
+        private const int ExecutionRecovery = 16;
 
         private readonly PlayerAttackCatalog _catalog;
         private readonly DrunkSystem _drunk = new DrunkSystem();
@@ -33,6 +42,8 @@ namespace Xingzhe.Player
         private bool _hasPoise;
         private bool _hitRewarded;
         private DrunkModifiers _attackModifiers;
+        private PropDurability _weapon;
+        private IExecutionTarget _execution;
 
         public int TargetId { get; }
         public PlayerStateType State { get; private set; } = PlayerStateType.Locomotion;
@@ -46,25 +57,28 @@ namespace Xingzhe.Player
         public float PendingBleed => _drunk.PendingBleed;
         public bool IsHiccupActive => _drunk.IsHiccupActive;
         public int GourdCharges { get; private set; } = 4;
-        public bool HasTemporaryWeapon { get; private set; }
-        public int SmashesRemaining { get; private set; }
+        public bool HasTemporaryWeapon => _weapon != null;
+        public int SmashesRemaining => _weapon?.SmashesRemaining ?? 0;
+        public IExecutionTarget ExecutionTarget { get; set; }
         public CourageSystem Courage { get; }
         public PostureSystem Posture { get; } = new PostureSystem();
         public HitstopController Hitstop { get; } = new HitstopController();
 
-        public bool UsesMeleeHitbox => State == PlayerStateType.Finisher ||
+        public bool UsesMeleeHitbox => (State == PlayerStateType.Finisher && _execution == null) ||
             (State == PlayerStateType.Attack && Attack.Move != PlayerMove.Throw);
         public bool IsBaiting => State == PlayerStateType.FeintDrunk &&
                                  _duration == 0 && StateFrame >= FeintStartup;
         public bool IsInvulnerable =>
             (State == PlayerStateType.Dodge && StateFrame >= 1 && StateFrame <= _invulnerableFrames) ||
-            (State == PlayerStateType.Finisher && StateFrame < Attack.StartupFrames);
+            (State == PlayerStateType.Finisher && (_execution != null || StateFrame < Attack.StartupFrames));
 
         /// <summary>Notification of a directed counter. A supplied attacker receives damage immediately.</summary>
         public event Action<int, DamageInfo> CounterHit;
         public event Action PickupRequested;
         /// <summary>The projectile owner handles collision after this single release frame.</summary>
         public event Action<DamageInfo> WeaponThrown;
+        /// <summary>Resolve the released item's one impact, including a possible wine splash.</summary>
+        public event Action<PropDurability, DamageInfo> PropThrown;
 
         public PlayerStateMachine(int targetId = 1, float maxHp = 100f, PlayerAttackCatalog catalog = null)
         {
@@ -118,13 +132,15 @@ namespace Xingzhe.Player
 
         public void ConsumeDrunk(float amount) => _drunk.ConsumeDrunk(amount);
 
-        public bool TryEquipWeapon(bool throwableOnly = false)
+        public bool TryEquipWeapon(bool throwableOnly = false) =>
+            TryEquipWeapon(new PropDurability(PropKind.Stool, throwableOnly));
+
+        public bool TryEquipWeapon(PropDurability weapon)
         {
-            if (State != PlayerStateType.Locomotion || HasTemporaryWeapon)
+            if (State != PlayerStateType.Locomotion || HasTemporaryWeapon || weapon == null || !weapon.CanThrow)
                 return false;
 
-            HasTemporaryWeapon = true;
-            SmashesRemaining = throwableOnly ? 0 : 3;
+            _weapon = weapon;
             return true;
         }
 
@@ -209,13 +225,15 @@ namespace Xingzhe.Player
             StateFrame = 0;
             _duration = duration;
             Attack = default;
+            _execution = null;
             _answerUntil = 0;
             _holdReleased = false;
         }
 
         private bool CanConsume(PlayerCommand command)
         {
-            if (command == PlayerCommand.Finisher && !CanAfford(PlayerMove.YuanyangKick))
+            bool execution = command == PlayerCommand.Finisher && ExecutionTarget?.CanExecute == true;
+            if (command == PlayerCommand.Finisher && !execution && !CanAfford(PlayerMove.YuanyangKick))
                 return false;
             if (command == PlayerCommand.Drink && GourdCharges == 0)
                 return false;
@@ -240,7 +258,7 @@ namespace Xingzhe.Player
                     // Contact created frame 0 outside TickFrame. The first ten decisions are frames 1..10.
                     if (Attack.Move == PlayerMove.FeintCounter)
                         return command == PlayerCommand.Finisher && StateFrame <= CounterFollowupFrames;
-                    return command == PlayerCommand.Light ||
+                    return execution || command == PlayerCommand.Light ||
                         (command == PlayerCommand.Heavy && CanAfford(PlayerMove.SwitchHeavy));
                 default:
                     return false;
@@ -270,7 +288,13 @@ namespace Xingzhe.Player
                         StartAttack(SmashesRemaining > 0 ? PlayerMove.StoolSmash : PlayerMove.Heavy);
                     break;
                 case PlayerCommand.Finisher:
-                    StartAttack(PlayerMove.YuanyangKick);
+                    if (ExecutionTarget?.CanExecute == true)
+                    {
+                        Enter(PlayerStateType.Finisher, ExecutionStartup + ExecutionRecovery);
+                        _execution = ExecutionTarget;
+                    }
+                    else
+                        StartAttack(PlayerMove.YuanyangKick);
                     break;
                 case PlayerCommand.Guard:
                     _freshGuard = true;
@@ -340,15 +364,25 @@ namespace Xingzhe.Player
 
         private void AdvanceSwing()
         {
+            if (_execution != null)
+            {
+                // Directed execution never opens the normal two-kick area hitbox.
+                if (StateFrame == ExecutionStartup && _execution == ExecutionTarget && _execution.TryExecute())
+                    ConsumeDrunk(25f);
+                return;
+            }
+
             if (StateFrame == Attack.StartupFrames)
             {
                 if (Attack.Move == PlayerMove.StoolSmash)
-                    SmashesRemaining--;
-                if (Attack.Move == PlayerMove.Throw)
+                    _weapon.TrySmash();
+                if (Attack.Move == PlayerMove.Throw && _weapon.TryThrow())
                 {
-                    HasTemporaryWeapon = false;
-                    SmashesRemaining = 0;
-                    WeaponThrown?.Invoke(CurrentHit);
+                    PropDurability released = _weapon;
+                    _weapon = null;
+                    DamageInfo hit = CurrentHit;
+                    PropThrown?.Invoke(released, hit);
+                    WeaponThrown?.Invoke(hit);
                 }
             }
 
@@ -375,9 +409,14 @@ namespace Xingzhe.Player
 
         private DamageInfo BuildHit(PlayerAttack attack, float damage, float posture, int hitstop, float knockback)
         {
+            bool heavy = attack.Move == PlayerMove.Heavy || attack.Move == PlayerMove.SwitchHeavy ||
+                         attack.Move == PlayerMove.StoolSmash;
+            bool counter = attack.Move == PlayerMove.FeintCounter;
+            bool interrupts = counter || attack.Move == PlayerMove.SwitchHeavy || attack.Move == PlayerMove.StoolSmash;
             return new DamageInfo(damage * _attackModifiers.DamageMultiplier,
                 posture * _attackModifiers.PostureDamageMultiplier, attack.IsUnblockable, attack.IsParryable,
-                hitstop, knockback, TargetId, forcesStagger: attack.Move == PlayerMove.FeintCounter);
+                hitstop, knockback, TargetId, forcesStagger: interrupts,
+                kind: counter ? HitKind.FeintCounter : heavy ? HitKind.Heavy : HitKind.Normal);
         }
 
         public bool IsSwingActive(int swingId) =>
