@@ -1,0 +1,14 @@
+{
+  "name": "Xingzhe.ShizilouStory.PlayModeTests",
+  "rootNamespace": "Xingzhe.ShizilouStory.Tests",
+  "references": [
+    "Xingzhe.ShizilouStory",
+    "Xingzhe.Core",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "autoReferenced": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

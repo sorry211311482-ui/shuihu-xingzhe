@@ -1,0 +1,10 @@
+{
+  "name": "Xingzhe.ShizilouStory.Editor",
+  "rootNamespace": "Xingzhe.ShizilouStory.Editor",
+  "references": [
+    "Xingzhe.ShizilouStory"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}
