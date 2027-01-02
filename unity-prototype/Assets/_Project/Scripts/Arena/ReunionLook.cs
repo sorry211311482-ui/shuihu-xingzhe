@@ -92,7 +92,7 @@ namespace Xingzhe.Arena
                     }
                 }
             }
-            d.Yoke.localPosition=new Vector3(.19f,1.062f,.02f);
+            d.Yoke.localPosition=new Vector3(.214f,1.178f,.02f);
         }
 
         public void End()

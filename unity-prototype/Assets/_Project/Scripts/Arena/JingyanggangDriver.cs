@@ -162,10 +162,10 @@ namespace Xingzhe.Arena
             }
             right=new Vector3(forward.z,0,-forward.x);
             bool atDoor=road==Road.Market && journey.StreetStep==Progression.Street.Door;
-            float distance=carrying ? 3.65f : 3.12f;
+            float distance=carrying ? 3.95f : 3.58f;
             var target=Hero.position-forward*distance+right*(atDoor ? 1.25f : .68f)+Vector3.up*1.82f;
             if(Hero.position.x>90 && Hero.position.z>39) target.x=Mathf.Clamp(target.x,98.65f,101.35f);
-            var look=forward-Vector3.up*.117f-right*(atDoor ? .78f : .025f);
+            var look=forward-Vector3.up*.168f-right*(atDoor ? .78f : .025f);
             float mix=tracking && (View.position-target).sqrMagnitude<9 ? 1-Mathf.Exp(-14*Time.deltaTime) : 1;
             View.position=Vector3.Lerp(View.position,target,mix);
             View.rotation=Quaternion.Slerp(View.rotation,Quaternion.LookRotation(look),mix);

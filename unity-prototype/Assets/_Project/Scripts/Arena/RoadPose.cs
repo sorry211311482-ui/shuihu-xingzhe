@@ -53,7 +53,47 @@ namespace Xingzhe.Arena {
         a.rotation=Quaternion.FromToRotation(b.position-a.position,mid)*a.rotation;
         b.rotation=Quaternion.FromToRotation(c.position-b.position,a.position+n*d-b.position)*b.rotation;
     }
-    public void Sample(RoadMove move,float f,float clock){
+    Xingzhe.Progression.Highway.Foe stunnedFoe;
+    int stunStart,lastStun,lastStunHp;
+    float stunClock;
+    public void SampleFoe(Xingzhe.Progression.Highway.Foe foe,bool walking,float clock){
+        int stun=foe.Stun;
+        if(stun>0){
+            // A new hit can replace a longer stun with a shorter one.
+            bool impact=stunnedFoe!=foe || stun>lastStun || foe.Hp<lastStunHp;
+            if(impact){
+                stunnedFoe=foe;
+                stunStart=stun;
+            }
+            // Keep the pose still whenever the combat countdown is held.
+            if(impact || stun!=lastStun)stunClock=clock;
+            lastStun=stun;
+            lastStunHp=foe.Hp;
+            float recovery=InverseLerp(stunStart,1,stun);
+            Sample(RoadMove.Hurt,Lerp(5,22,recovery),stunClock);
+            return;
+        }
+        stunnedFoe=null;
+        bool striking=foe.Tell>0 || foe.Strike>0;
+        if(walking && !striking){
+            RestoreWrists();
+            // WuSongStride rebuilds the walking pose before this pass.
+            if(foe.Furious){
+                Rotate("Spine",12,0,-4);
+                Rotate("Head",-8,0,0);
+            }
+            return;
+        }
+        float frame=foe.Tell>0?24*(1-foe.Tell/(float)foe.Windup):36-foe.Strike;
+        if(foe.Kind==2 && foe.Tell>0){
+            // Hold the loaded shoulder until the weapon starts its six-tick arc.
+            float load=SmoothStep(0,1,InverseLerp(foe.Windup,12,foe.Tell));
+            frame=foe.Tell>6?12*load:12+12*(1-foe.Tell/6f);
+        }
+        SampleCore(striking?RoadMove.Windup:RoadMove.Ready,frame,clock,foe.Kind==2,foe.Furious);
+    }
+    public void Sample(RoadMove move,float f,float clock)=>SampleCore(move,f,clock,false,false);
+    void SampleCore(RoadMove move,float f,float clock,bool boss,bool furious){
         Reset();
         float E(float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,f));
         bool hook=move==RoadMove.Hook, right=move==RoadMove.Cross||move==RoadMove.Counter||move==RoadMove.Windup;
@@ -66,10 +106,16 @@ namespace Xingzhe.Arena {
         float recoil=move==RoadMove.Block?E(0,2)-E(3,10):0;
         float twist=(right?-1:1)*(blow*(hook?49:32)-wind*18);
         var offset=new Vector3(.27f*slip+.04f*Sin(clock*3),-.071f-.12f*slip-.04f*wind+.009f*Sin(clock*4),.11f*blow-.07f*wind-.14f*hurt-.07f*recoil);
+        float crouch=furious?1-blow:0;
+        float load=boss?wind:0;
+        if(boss){
+            offset+=new Vector3(.026f*load,-.056f*crouch-.022f*load,.048f*crouch);
+            twist+=13*load;
+        }
         joint["Hips"].position+=root.TransformVector(offset);
         Rotate("Hips",0,15+.48f*twist,0);
-        Rotate("Spine",9+9*blow-26*hurt+10*slip-9*recoil,6+.52f*twist,-21*slip+9*hurt);
-        Rotate("Head",2-12*hurt,-19-.82f*twist,11*slip);
+        Rotate("Spine",9+11*crouch+5*load+9*blow-26*hurt+10*slip-9*recoil,6+.52f*twist,-21*slip+9*hurt-12*load);
+        Rotate("Head",2-8*crouch-4*load-12*hurt,-19-.82f*twist,11*slip);
         for(int k=0;k<2;k++){
             int sign=k*2-1;string side=k==0?"Left":"Right";
             var foot=ankles[k]+new Vector3(sign*.087f,0,-sign*.19f);
@@ -77,6 +123,8 @@ namespace Xingzhe.Arena {
             joint[side+"Foot"].rotation=root.rotation*Quaternion.Euler(0,sign*12,0)*shoes[k];
             bool active=right==(k==1);
             var hand=offset+new Vector3(sign*(.195f-.08f*guard),1.414f+.088f*guard-.31f*hurt,.29f-.05f*sign-.08f*recoil);
+            if(boss)hand+=k==1?new Vector3(.04f,-.085f,-.05f)*load:
+                new Vector3(-.045f,.05f,.12f)*load;
             if(active){
                 hand+=new Vector3(sign*.13f,-.09f,-.18f)*wind;
                 hand=Vector3.Lerp(hand,new Vector3(hook?.11f:.025f,hook?1.43f:1.38f,hook?.72f:.88f),blow);

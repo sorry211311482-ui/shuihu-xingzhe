@@ -53,6 +53,31 @@ namespace Xingzhe.Arena
 #elif ENABLE_LEGACY_INPUT_MANAGER
             guard=Input.GetMouseButton(1)||Input.GetKey(KeyCode.F);
 #endif
+            bool bag=false,upgrade=false,focus=false,cycle=false;
+            int pick=-1;
+#if ENABLE_INPUT_SYSTEM
+            var keyboard=Keyboard.current;
+            if(keyboard!=null){
+                bag=keyboard.bKey.wasPressedThisFrame;
+                upgrade=keyboard.rKey.wasPressedThisFrame;
+                focus=keyboard.qKey.wasPressedThisFrame;
+                cycle=keyboard.tabKey.wasPressedThisFrame;
+                for(int i=0;i<4;i++)if(keyboard[(Key)((int)Key.Digit1+i)].wasPressedThisFrame)pick=i;
+            }
+            focus|=Mouse.current?.middleButton.wasPressedThisFrame==true;
+            focus|=Gamepad.current?.rightStickButton.wasPressedThisFrame==true;
+            cycle|=Gamepad.current?.rightShoulder.wasPressedThisFrame==true;
+#elif ENABLE_LEGACY_INPUT_MANAGER
+            bag=Input.GetKeyDown(KeyCode.B);upgrade=Input.GetKeyDown(KeyCode.R);
+            focus=Input.GetKeyDown(KeyCode.Q)||Input.GetMouseButtonDown(2);
+            cycle=Input.GetKeyDown(KeyCode.Tab);
+            for(int i=0;i<4;i++)if(Input.GetKeyDown((KeyCode)((int)KeyCode.Alpha1+i)))pick=i;
+#endif
+            bool wasOpen=Route.BagOpen;
+            if(Route.Inventory(bag,pick,use,upgrade))SyncHighway();
+            if(wasOpen||Route.BagOpen){queuedHit=queuedRoll=false;return;}
+            if(focus)highway.ToggleLock();
+            if(cycle)highway.NextTarget();
             DriveHighway(move,use,more,retry,guard,Time.deltaTime);
         }
         void DriveHighway(Vector3 move,bool use,bool more,bool retry,bool guard,float seconds)
@@ -61,7 +86,7 @@ namespace Xingzhe.Arena
             if(h.Hp==0 || journey.Finished){
                 if(retry){
                     if(journey.Finished)BeginHighway();
-                    else {h.Retry();Route.ResetActors();queuedHit=queuedRoll=false;}
+                    else {h.Retry();Route.ResetActors(restoreJars:true);queuedHit=queuedRoll=false;}
                 }else if(use){
                     Route.Leave();
                     if(rehearsal)journey=original;
@@ -73,7 +98,7 @@ namespace Xingzhe.Arena
                 }
                 return;
             }
-            if(use && !h.Active){
+            if(use && !h.Active && h.Swing==0 && h.Evade==0){
                 if(h.Z>=Highway.Exit-2 && journey.Finish()){SyncHighway();return;}
                 if(Route.Interact())SyncHighway();
             }
