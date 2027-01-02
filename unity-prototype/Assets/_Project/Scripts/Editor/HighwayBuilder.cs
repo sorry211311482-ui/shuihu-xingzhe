@@ -4,6 +4,8 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using Xingzhe.Arena;
+using Xingzhe.GuandaoAtmosphere;
+using Xingzhe.RoadEnvironment;
 namespace Xingzhe.Editor
 {
     public sealed partial class JingyanggangSceneBuilder
@@ -20,7 +22,7 @@ namespace Xingzhe.Editor
             d.gameObject.AddComponent<HighwayPreview>();
             EditorSceneManager.MarkSceneDirty(scene);
         }
-        void BuildHighway(JingyanggangDriver driver)
+        void BuildHighway(JingyanggangDriver driver, Light sun)
         {
             var root=new GameObject("官道 · 过路钱").transform;
             root.position=new Vector3(260,0,0);
@@ -55,6 +57,9 @@ namespace Xingzhe.Editor
                 route.Weapons[i]=Spawn(i==2?"Cudgel":"Sabre",0,0);
             }
             route.Sabre=Spawn("Sabre",0,0);
+            var profile = AssetDatabase.LoadAssetAtPath<GuandaoAtmosphereProfile>(
+                "Assets/_Project/GuandaoAtmosphere/Config/SongfengPost.asset");
+            root.gameObject.AddComponent<RoadEnvironmentController>().Configure(route, driver.View.GetComponent<Camera>(), sun, profile);
             root.gameObject.SetActive(false);
         }
     }

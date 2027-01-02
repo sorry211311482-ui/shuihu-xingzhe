@@ -43,7 +43,12 @@ namespace Xingzhe.Arena
         HighwayEffects fx;
         ImpactAudio sounds;
         int contacts;
-        void OnDisable(){StopSpeech();ResetCharacterAnimation(false);}
+        void OnDisable()
+        {
+            ResetBadgeLayout();
+            StopSpeech();
+            ResetCharacterAnimation(false);
+        }
         void OnDestroy()
         {
             if(h!=null)h.FoeKnockedBack-=ShatterJar;
@@ -156,6 +161,7 @@ namespace Xingzhe.Arena
         }
         public void SpawnWave()
         {
+            ResetBadgeLayout();
             for(int i=0;i<Men.Length;i++){
                 int index=i-(3-h.Foes.Count);
                 bool show=index>=0;

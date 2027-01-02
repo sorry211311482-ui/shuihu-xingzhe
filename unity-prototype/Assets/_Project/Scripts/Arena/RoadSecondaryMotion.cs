@@ -17,7 +17,7 @@ namespace Xingzhe.Arena
             public Mesh Mesh;
             public float[] FreeEnd;
             public float Amplitude;
-            public bool Replaced;
+            public bool Replaced, ReportedInvalidBake;
         }
 
         readonly List<Piece> pieces = new List<Piece>(4);
@@ -57,18 +57,49 @@ namespace Xingzhe.Arena
                 }
                 source.BakeMesh(piece.Mesh);
                 piece.Mesh.GetVertices(vertices);
-                if (vertices.Count == 0) continue;
-                if (piece.FreeEnd == null) BindFreeEnd(piece);
+                if (!FitsActor(piece))
+                {
+                    if (!piece.ReportedInvalidBake)
+                    {
+                        piece.ReportedInvalidBake = true;
+                        Debug.LogWarning($"Cloth bake outside {actor.name} for {source.name}. Original mesh remains visible. " +
+                            $"Mesh bounds={piece.Mesh.bounds}; parent scale={source.transform.lossyScale}.");
+                    }
+                    Restore(piece);
+                    continue;
+                }
+                if (piece.FreeEnd == null || piece.FreeEnd.Length != vertices.Count) BindFreeEnd(piece);
                 Vector3 localOffset = source.transform.InverseTransformVector(worldOffset) * piece.Amplitude;
                 for (int i = 0; i < vertices.Count; i++)
                     vertices[i] += localOffset * piece.FreeEnd[i];
                 piece.Mesh.SetVertices(vertices);
                 piece.Mesh.RecalculateBounds();
+                if (!FitsActor(piece))
+                {
+                    Restore(piece);
+                    continue;
+                }
 
                 piece.Display.enabled = true;
                 source.forceRenderingOff = true;
                 piece.Replaced = true;
             }
+        }
+
+        bool FitsActor(Piece piece)
+        {
+            if (vertices.Count == 0) return false;
+            var meshToActor = actor.worldToLocalMatrix * piece.Source.transform.localToWorldMatrix;
+            var bounds = piece.Mesh.bounds;
+            var center = meshToActor.MultiplyPoint3x4(bounds.center);
+            var x = meshToActor.MultiplyVector(Vector3.right * bounds.extents.x);
+            var y = meshToActor.MultiplyVector(Vector3.up * bounds.extents.y);
+            var z = meshToActor.MultiplyVector(Vector3.forward * bounds.extents.z);
+            var extent = new Vector3(Mathf.Abs(x.x) + Mathf.Abs(y.x) + Mathf.Abs(z.x),
+                Mathf.Abs(x.y) + Mathf.Abs(y.y) + Mathf.Abs(z.y),
+                Mathf.Abs(x.z) + Mathf.Abs(y.z) + Mathf.Abs(z.z));
+            return Mathf.Abs(center.x) + extent.x < 1.75f && Mathf.Abs(center.z) + extent.z < 1.75f &&
+                center.y - extent.y > -.55f && center.y + extent.y < 3.10f;
         }
 
         void BindFreeEnd(Piece piece)
@@ -87,6 +118,7 @@ namespace Xingzhe.Arena
             for (int i = 0; i < heights.Length; i++)
                 heights[i] = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(max - (max - min) * .19f, min, heights[i]));
 
+            if (piece.Display) return;
             var display = new GameObject("Wind-driven " + source.name);
             display.layer = source.gameObject.layer;
             display.transform.SetParent(source.transform, false);

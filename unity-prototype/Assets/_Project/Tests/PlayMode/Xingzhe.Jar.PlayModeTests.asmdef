@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.Jar.PlayModeTests",
+  "references": ["Xingzhe.Core", "Unity.InputSystem"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}
