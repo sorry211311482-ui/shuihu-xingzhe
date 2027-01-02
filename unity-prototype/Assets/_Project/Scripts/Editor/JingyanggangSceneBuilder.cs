@@ -123,6 +123,8 @@ namespace Xingzhe.Editor
             driver.Tiger.gameObject.SetActive(false);
             BuildTown(driver);
             BuildHighway(driver);
+            driver.CaseStreetModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Models/Yanggu/Street.fbx");
+            driver.CaseBowlModel = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Models/Yanggu/Bowl0.fbx");
             gait.strike=driver.Hand;
             gait.weapon=driver.DaoModel;
             gait.guard=driver.BracerModel;

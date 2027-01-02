@@ -41,7 +41,7 @@ namespace Xingzhe.Progression
         int ranks;
         static int Weight(int i)=>i==0?1:i==1?3:9;
         public int Rank(int slot)=>ranks/Weight(slot)%3;
-        public int Points=>Posts-Rank(0)-Rank(1)-Rank(2);
+        public int Points=>practice?0:Posts-Rank(0)-Rank(1)-Rank(2);
         public bool Improve(int slot){
             if(!Own(slot)||Points<=0||Finished||Rank(slot)>=2)return false;
             ranks+=Weight(slot);return true;

@@ -17,7 +17,7 @@ namespace Xingzhe.Progression
         public bool RoadClear => Has(State.Road);
         public bool Blade => Has(State.Blade);
         public bool Braced => Has(State.Braced);
-        public int Xp => RoadClear ? 200+Posts*50 : TigerClear ? 100 : 0;
+        public int Xp => RoadClear ? 200+RewardedPosts*50 : TigerClear ? 100 : 0;
         public int Level => 1 + Xp/100;
         public bool Officer => Has(State.Post);
         public bool KnowsHunter => Has(State.Clue);

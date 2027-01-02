@@ -1,0 +1,5 @@
+{
+  "name": "Xingzhe.ZishiCase",
+  "rootNamespace": "Xingzhe.ZishiCase",
+  "references": ["UnityEngine.UI", "Unity.InputSystem"]
+}

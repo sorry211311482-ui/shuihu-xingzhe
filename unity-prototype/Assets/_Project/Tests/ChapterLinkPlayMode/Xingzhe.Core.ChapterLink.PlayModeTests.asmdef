@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.Core.ChapterLink.PlayModeTests",
+  "references": ["Xingzhe.Core"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -216,7 +216,7 @@ namespace Xingzhe.Progression
                     float oldX=X,oldZ=Z;
                     Retry();
                     X=oldX;Z=oldZ;
-                    FeedbackFor("路段肃清   阅历 +50");return;
+                    FeedbackFor(Journey.HighwayPractice ? "练习路段肃清" : "路段肃清   阅历 +50");return;
                 }
                 Enemies();
             }

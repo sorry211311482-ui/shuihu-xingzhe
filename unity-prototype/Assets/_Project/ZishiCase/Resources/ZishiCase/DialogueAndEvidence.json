@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "task_id": "gtask_7cc10d1a44",
+  "quest_id": "quest.zishi_case",
+  "title": "紫石街疑案",
+  "adaptation": "原创改编。人物与狮子楼承接《水浒传》，对白、证词、收殓副签和递状流程为本项目改编。",
+  "subtitle": {
+    "position": "lower_center_above_controls",
+    "max_lines": 1,
+    "max_text_chars": 18,
+    "min_duration_ms": 1800,
+    "max_duration_ms": 3200,
+    "advance": "timer",
+    "cancel_on_zone_exit": true,
+    "blocks_input": false,
+    "cutscene": false
+  },
+  "facts": [
+    { "id": "fact.warrant_issued", "source": "YangguJourney.StreetStep == Street.Warrant" },
+    { "id": "fact.highway_won", "source": "正式档 YangguJourney.Posts == Highway.Count" },
+    { "id": "fact.highway_exit_to_tokyo", "source": "正式档 GD06 交互后 YangguJourney.Finished 为真" },
+    { "id": "fact.tokyo_duty_complete", "source": "东京办妥差事后的行程回执，待接入" },
+    { "id": "fact.returned_to_yanggu", "source": "办妥差事后回抵阳谷，待接入" },
+    { "id": "fact.cake_delivered", "source": "YangguJourney.Delivered 为真，缺失时视为假" }
+  ],
+  "flags": [
+    { "id": "flag.case_started", "meaning": "交差归来后已进入紫石街" },
+    { "id": "flag.knocked", "meaning": "玩家已亲手敲武家门，门已打开" },
+    { "id": "flag.death_reported", "meaning": "已从潘金莲处得知武大死讯" },
+    { "id": "flag.complaint_blocked", "meaning": "已递状，县衙未受理，郓哥转到县衙外" }
+  ],
+  "gates": [
+    {
+      "id": "gate.case_entry",
+      "requires": [
+        "fact.warrant_issued", "fact.highway_won", "fact.highway_exit_to_tokyo",
+        "fact.tokyo_duty_complete", "fact.returned_to_yanggu"
+      ]
+    },
+    {
+      "id": "gate.petition",
+      "requires": [
+        "flag.death_reported", "evidence.wang_saw_return", "evidence.yun_saw_ximen",
+        "evidence.he_saw_funeral", "evidence.funeral_slip"
+      ]
+    }
+  ],
+  "zones": [
+    { "id": "zone.street_entry", "anchor": "十字街转入紫石街的弯口" },
+    { "id": "zone.wu_door", "anchor": "武家门外，门框上下两处旧钉眼" },
+    { "id": "zone.wu_room", "anchor": "武家堂屋，方桌与空凳" },
+    { "id": "zone.wang_tea", "anchor": "王婆茶坊朝街的桌边" },
+    { "id": "zone.yun_lane", "anchor": "茶坊后巷，郓哥和果篮" },
+    { "id": "zone.he_workbench", "anchor": "何九叔案边，收殓副签所在处" },
+    { "id": "zone.shoemaker", "anchor": "十字街东头鞋摊，针线筐与掌钉" },
+    { "id": "zone.county_desk", "anchor": "县衙外案，书吏递状处" },
+    { "id": "zone.county_steps", "anchor": "县衙外台阶旁，郓哥在递状受阻后等候" }
+  ],
+  "speakers": [
+    { "id": "speaker.wu", "name": "武松" },
+    { "id": "speaker.pan", "name": "潘金莲" },
+    { "id": "speaker.wang", "name": "王婆" },
+    { "id": "speaker.yun", "name": "郓哥" },
+    { "id": "speaker.he", "name": "何九叔" },
+    { "id": "speaker.slip", "name": "收殓签" },
+    { "id": "speaker.shoe", "name": "鞋匠" },
+    { "id": "speaker.clerk", "name": "书吏" }
+  ],
+  "evidence": [
+    {
+      "id": "evidence.pan_illness_rumor", "kind": "hearsay", "role": "context", "source": "speaker.pan",
+      "claim": "潘金莲转述街坊的话，说武大是害了急病。",
+      "limits": "未给出郎中或验状。急病只作传闻记录。"
+    },
+    {
+      "id": "evidence.wang_saw_return", "kind": "direct_observation", "role": "petition", "source": "speaker.wang",
+      "claim": "王婆从茶坊前街看到，出事当日过午，武大空手进了自家门。",
+      "limits": "视线止于武家门槛。"
+    },
+    {
+      "id": "evidence.wang_illness_rumor", "kind": "hearsay", "role": "context", "source": "speaker.wang",
+      "claim": "王婆也听过急病一说，未能说出是谁诊断。",
+      "limits": "与潘金莲所说可能同源，无独立诊断。"
+    },
+    {
+      "id": "evidence.yun_saw_ximen", "kind": "direct_observation", "role": "petition", "source": "speaker.yun",
+      "claim": "出事当天，郓哥在茶坊后檐避雨，认出从茶坊后门出来的西门庆。",
+      "limits": "只见到出门，屋内情形未知。"
+    },
+    {
+      "id": "evidence.he_saw_funeral", "kind": "direct_observation", "role": "petition", "source": "speaker.he",
+      "claim": "何九叔到武家时，武大已经殁了，当日便有人催他收殓。",
+      "limits": "何九叔到场在死后，未参加官验。"
+    },
+    {
+      "id": "evidence.funeral_slip", "kind": "physical", "role": "petition", "source": "speaker.slip",
+      "claim": "收殓副签写有武大姓名、申时收殓，签尾盖何记私印。玩家查看原件后把内容抄入案卷。",
+      "limits": "副签记载收殓时辰，无官验印记和死因。"
+    },
+    {
+      "id": "evidence.shoe_yun_location", "kind": "direct_observation", "role": "optional", "source": "speaker.shoe",
+      "claim": "鞋匠那日收摊经过茶坊，亲见卖梨的郓哥在后檐避雨。",
+      "limits": "只供找到郓哥问话。"
+    },
+    {
+      "id": "evidence.lion_table_rumor", "kind": "hearsay", "role": "handoff", "source": "speaker.yun",
+      "claim": "郓哥在县衙外转述酒保所说，西门庆订了狮子楼二楼临街那桌。",
+      "limits": "席位消息待核，对武大家中情形无证明作用。"
+    }
+  ],
+  "rewards": [
+    {
+      "id": "reward.lion_tower_lead", "kind": "lead_handoff", "name": "狮子楼线索",
+      "source_evidence": "evidence.lion_table_rumor"
+    }
+  ],
+  "dialogue": [
+    { "id": "line.street_return", "speaker": "speaker.wu", "text": "拐个弯，便是家了。", "duration_ms": 2000 },
+    { "id": "line.knock", "speaker": "speaker.wu", "text": "哥，我交了差。", "duration_ms": 2000 },
+    { "id": "line.pan_breaks_news", "speaker": "speaker.pan", "text": "二叔……你哥哥没了。", "duration_ms": 2900 },
+    { "id": "line.wu_asks_when", "speaker": "speaker.wu", "text": "几时的事？", "duration_ms": 1800 },
+    { "id": "line.pan_when", "speaker": "speaker.pan", "text": "你走后没几日。", "duration_ms": 2000 },
+    { "id": "line.wu_asks_doctor", "speaker": "speaker.wu", "text": "请了哪个郎中？", "duration_ms": 2200 },
+    { "id": "line.pan_repeat_rumor", "speaker": "speaker.pan", "text": "街坊都说是害了急病。", "duration_ms": 2400 },
+    { "id": "line.bowl", "speaker": "speaker.wu", "text": "哥，豁口还朝着外头。", "duration_ms": 2800 },
+    { "id": "line.wang_saw", "speaker": "speaker.wang", "text": "那日过午，他空手进的门。", "duration_ms": 2700 },
+    { "id": "line.wang_heard", "speaker": "speaker.wang", "text": "急病？我也是听人说的。", "duration_ms": 2600 },
+    { "id": "line.yun_where", "speaker": "speaker.yun", "text": "那天我在茶坊后檐躲雨。", "duration_ms": 2500 },
+    { "id": "line.yun_saw", "speaker": "speaker.yun", "text": "西门庆从后门出来，我认得。", "duration_ms": 2800 },
+    { "id": "line.yun_limits", "speaker": "speaker.yun", "text": "屋里的事，我瞧不见。", "duration_ms": 2300 },
+    { "id": "line.he_arrived", "speaker": "speaker.he", "text": "我到武家时，人已经殁了。", "duration_ms": 2700 },
+    { "id": "line.he_hurry", "speaker": "speaker.he", "text": "那天就催我收殓。", "duration_ms": 2100 },
+    { "id": "line.he_points_to_slip", "speaker": "speaker.he", "text": "那张签还在，你自己看。", "duration_ms": 2500 },
+    { "id": "line.slip_record", "speaker": "speaker.slip", "text": "武大，申时收殓。", "duration_ms": 2100 },
+    { "id": "line.slip_seal", "speaker": "speaker.slip", "text": "签尾有何记小印。", "duration_ms": 2100 },
+    { "id": "line.shoe_hail", "speaker": "speaker.shoe", "text": "二爷，那两颗掌钉还留着。", "duration_ms": 2700 },
+    { "id": "line.shoe_direction", "speaker": "speaker.shoe", "text": "那天的事，去后巷问卖梨的。", "duration_ms": 2800 },
+    { "id": "line.shoe_route", "speaker": "speaker.shoe", "text": "那天收摊，我从茶坊后头过。", "duration_ms": 2800 },
+    { "id": "line.shoe_saw", "speaker": "speaker.shoe", "text": "卖梨的在檐下躲雨。", "duration_ms": 2200 },
+    { "id": "line.shoe_points_to_lane", "speaker": "speaker.shoe", "text": "去后巷问他。", "duration_ms": 1900 },
+    { "id": "line.clerk_seal", "speaker": "speaker.clerk", "text": "收殓签上只有何记私印。", "duration_ms": 2600 },
+    { "id": "line.clerk_refuses", "speaker": "speaker.clerk", "text": "少一纸官验，这状先不收。", "duration_ms": 2700 },
+    { "id": "line.wu_requests_inquest", "speaker": "speaker.wu", "text": "那谁肯来验？", "duration_ms": 1900 },
+    { "id": "line.clerk_turns_away", "speaker": "speaker.clerk", "text": "这事今天办不了。", "duration_ms": 2200 },
+    { "id": "line.yun_heard_booking", "speaker": "speaker.yun", "text": "刚听酒保说，西门庆订了席。", "duration_ms": 2800 },
+    { "id": "line.yun_names_table", "speaker": "speaker.yun", "text": "在狮子楼二楼，临街那桌。", "duration_ms": 2800 },
+    { "id": "line.wu_follows_lead", "speaker": "speaker.wu", "text": "我去瞧瞧。", "duration_ms": 1800 }
+  ],
+  "events": [
+    {
+      "id": "event.enter_street", "zone": "zone.street_entry", "trigger": "enter",
+      "requires": ["gate.case_entry"], "unless": ["flag.case_started"],
+      "lines": ["line.street_return"], "effects": { "flags": ["flag.case_started"] }
+    },
+    {
+      "id": "event.knock", "zone": "zone.wu_door", "trigger": "interact", "prompt": "敲门",
+      "requires": ["flag.case_started"], "unless": ["flag.knocked"],
+      "lines": ["line.knock"], "effects": { "flags": ["flag.knocked"] }
+    },
+    {
+      "id": "event.ask_pan", "zone": "zone.wu_door", "trigger": "interact", "prompt": "问嫂嫂",
+      "requires": ["flag.knocked"],
+      "lines": ["line.pan_breaks_news", "line.wu_asks_when", "line.pan_when", "line.wu_asks_doctor", "line.pan_repeat_rumor"],
+      "effects": { "flags": ["flag.death_reported"], "evidence": ["evidence.pan_illness_rumor"] }
+    },
+    {
+      "id": "event.inspect_bowl", "zone": "zone.wu_room", "trigger": "interact", "prompt": "看缺口碗",
+      "requires": ["flag.death_reported"], "lines": ["line.bowl"]
+    },
+    {
+      "id": "event.ask_wang", "zone": "zone.wang_tea", "trigger": "interact", "prompt": "问王婆",
+      "requires": ["flag.death_reported"], "lines": ["line.wang_saw", "line.wang_heard"],
+      "effects": { "evidence": ["evidence.wang_saw_return", "evidence.wang_illness_rumor"] }
+    },
+    {
+      "id": "event.ask_yun", "zone": "zone.yun_lane", "trigger": "interact", "prompt": "问郓哥",
+      "requires": ["flag.death_reported"], "unless": ["flag.complaint_blocked"],
+      "lines": ["line.yun_where", "line.yun_saw", "line.yun_limits"],
+      "effects": { "evidence": ["evidence.yun_saw_ximen"] }
+    },
+    {
+      "id": "event.ask_he", "zone": "zone.he_workbench", "trigger": "interact", "prompt": "问何九叔",
+      "requires": ["flag.death_reported"], "lines": ["line.he_arrived", "line.he_hurry", "line.he_points_to_slip"],
+      "effects": { "evidence": ["evidence.he_saw_funeral"] }
+    },
+    {
+      "id": "event.inspect_slip", "zone": "zone.he_workbench", "trigger": "interact", "prompt": "查验收殓签",
+      "requires": ["evidence.he_saw_funeral"], "lines": ["line.slip_record", "line.slip_seal"],
+      "effects": { "evidence": ["evidence.funeral_slip"] }
+    },
+    {
+      "id": "event.shoe_hail", "zone": "zone.shoemaker", "trigger": "enter",
+      "requires": ["flag.death_reported", "fact.cake_delivered"], "unless": ["evidence.shoe_yun_location"],
+      "lines": ["line.shoe_hail", "line.shoe_direction"]
+    },
+    {
+      "id": "event.ask_shoe", "zone": "zone.shoemaker", "trigger": "interact", "prompt": "问鞋匠",
+      "requires": ["flag.death_reported", "fact.cake_delivered"],
+      "lines": ["line.shoe_route", "line.shoe_saw", "line.shoe_points_to_lane"],
+      "effects": { "evidence": ["evidence.shoe_yun_location"] }
+    },
+    {
+      "id": "event.file_complaint", "zone": "zone.county_desk", "trigger": "interact", "prompt": "递状",
+      "requires": ["gate.petition"], "unless": ["flag.complaint_blocked"],
+      "lines": ["line.clerk_seal", "line.clerk_refuses", "line.wu_requests_inquest", "line.clerk_turns_away"],
+      "effects": { "flags": ["flag.complaint_blocked"] }
+    },
+    {
+      "id": "event.ask_lion_lead", "zone": "zone.county_steps", "trigger": "interact", "prompt": "问郓哥席位",
+      "requires": ["flag.complaint_blocked"],
+      "lines": ["line.yun_heard_booking", "line.yun_names_table", "line.wu_follows_lead"],
+      "effects": { "evidence": ["evidence.lion_table_rumor"], "rewards": ["reward.lion_tower_lead"] }
+    }
+  ],
+  "objectives": [
+    { "id": "objective.lion_lead", "text": "已记下狮子楼二楼临街席的线索", "requires": ["reward.lion_tower_lead"] },
+    { "id": "objective.county_steps", "text": "到县衙外台阶旁问郓哥", "requires": ["flag.complaint_blocked"] },
+    { "id": "objective.petition", "text": "带上三处证词与收殓签记录，去县衙递状", "requires": ["gate.petition"] },
+    { "id": "objective.inquire", "text": "分别问王婆、郓哥、何九叔，查验收殓签", "requires": ["flag.death_reported"] },
+    { "id": "objective.ask_pan", "text": "问门边的嫂嫂", "requires": ["flag.knocked"] },
+    { "id": "objective.knock", "text": "去武家敲门", "requires": ["flag.case_started"] },
+    { "id": "objective.enter_street", "text": "回紫石街武家", "requires": ["gate.case_entry"] },
+    {
+      "id": "objective.return_yanggu", "text": "差事已毕，返回阳谷县",
+      "requires": ["fact.warrant_issued", "fact.highway_won", "fact.highway_exit_to_tokyo", "fact.tokyo_duty_complete"]
+    },
+    {
+      "id": "objective.tokyo", "text": "赴东京交差",
+      "requires": ["fact.warrant_issued", "fact.highway_won", "fact.highway_exit_to_tokyo"]
+    },
+    { "id": "objective.highway_exit", "text": "经驿院出口继续赶赴东京", "requires": ["fact.warrant_issued", "fact.highway_won"] }
+  ]
+}

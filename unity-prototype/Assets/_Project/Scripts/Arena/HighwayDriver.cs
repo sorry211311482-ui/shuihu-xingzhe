@@ -14,6 +14,7 @@ namespace Xingzhe.Arena
         YangguJourney original;
         bool queuedHit,queuedRoll,rehearsal;
         float accumulator;
+        internal bool TemporaryHighway => TownPreview || rehearsal;
         public void PreviewHighway()
         {
             if(!TownPreview)return;
@@ -21,28 +22,32 @@ namespace Xingzhe.Arena
             journey.ClaimStaff();
             BeginHighway();
         }
-        void BeginHighway()
+        void BeginHighway(bool practice = false)
         {
             if(!Route)return;
-            rehearsal=journey.Finished;
-            if(rehearsal){
-                if(original==null)original=journey;
-                journey=YangguJourney.Load(journey.Save());
-                journey.Practice();
+            if(practice)
+            {
+                original ??= journey;
+                journey = original.CreateHighwayPractice();
+                rehearsal = true;
             }
-            if(!journey.Depart())return;
+            if(!journey.Departed && !journey.Depart())return;
             road=Road.Highway;
             attack=dodge=queuedHit=queuedRoll=false;
             accumulator=0;
             highway=new Highway(journey);
             Route.gameObject.SetActive(true);
             Route.Begin(this,highway,font);
-            SyncHighway();
+            Hero.position=Route.World(highway.X,journey.Finished ? Highway.Exit : highway.Z);
+            Hero.forward=Vector3.forward;
+            if (!journey.Finished) SyncHighway();
+            else Route.SaveWarning = unsaved;
         }
         void SyncHighway()
         {
             RefreshKit();
-            if(!rehearsal)Persist();
+            if(!TemporaryHighway)Persist();
+            Route.SaveWarning=unsaved && !TemporaryHighway;
         }
         void HighwayFrame(Vector3 move,bool use,bool more,bool retry)
         {
@@ -85,12 +90,18 @@ namespace Xingzhe.Arena
             var h=highway;
             if(h.Hp==0 || journey.Finished){
                 if(retry){
-                    if(journey.Finished)BeginHighway();
+                    if(journey.Finished)BeginHighway(practice: true);
                     else {h.Retry();Route.ResetActors(restoreJars:true);queuedHit=queuedRoll=false;}
-                }else if(use){
+                }else if(use && rehearsal){
                     Route.Leave();
-                    if(rehearsal)journey=original;
-                    original=null;rehearsal=false;
+                    journey=original;
+                    original=null;
+                    rehearsal=false;
+                    BeginHighway();
+                }else if(use && journey.Finished && !TownPreview){
+                    ContinueMainline();
+                }else if((use && (h.Hp==0 || TownPreview)) || (more && journey.Finished && !TemporaryHighway)){
+                    Route.Leave();
                     road=Road.Kit;
                     EnterTown(20);
                     RefreshKit();

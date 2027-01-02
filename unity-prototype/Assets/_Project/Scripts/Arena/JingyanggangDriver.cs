@@ -43,12 +43,20 @@ namespace Xingzhe.Arena
                 Follow();
                 return;
             }
-            LoadJourney();
+            if (!LoadJourney()) return;
+            if (journey.Departed)
+            {
+                OpenRoad();
+                if (mainline.Handoff != Progression.CaseHandoff.None) ContinueMainline();
+                else Follow();
+                return;
+            }
             Say("过了这冈，明儿就能见着哥哥了。");
         }
 
         private void OnDestroy()
         {
+            mainline?.Dispose();
             if (font != null) Destroy(font);
         }
 
@@ -60,6 +68,7 @@ namespace Xingzhe.Arena
 
         private void Update()
         {
+            if (loadIssue != null) return;
             running=false;
             Vector3 move = Vector3.zero;
             bool use = false, more = false, retry = false;
@@ -302,8 +311,8 @@ namespace Xingzhe.Arena
         private void OnGUI()
         {
             if(reunion.Playing || transfer==Transfer.Lift) return;
-            string prompt=road==Road.Off ? Prompt() : RoadPrompt();
-            if(road==Road.Off && journey.TigerClear && run.Stage==ChapterStage.Forest)
+            string prompt=loadIssue ?? (road==Road.Off ? Prompt() : RoadPrompt());
+            if(loadIssue==null && road==Road.Off && journey.TigerClear && run.Stage==ChapterStage.Forest)
                 prompt+="    Enter / Start 继续阳谷县";
             int size=Mathf.Clamp(Screen.height/39,14,26);
             var style=new GUIStyle(GUI.skin.label) { font=font,fontSize=size,

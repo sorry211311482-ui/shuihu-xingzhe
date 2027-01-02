@@ -1,4 +1,6 @@
 #if UNITY_5_3_OR_NEWER
+using System;
+using System.IO;
 using UnityEngine;
 using Xingzhe.Progression;
 
@@ -6,30 +8,67 @@ namespace Xingzhe.Arena
 {
     public sealed partial class JingyanggangDriver
     {
-        const string SaveKey = "Xingzhe.Yanggu.v1";
-        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market, Highway }
+        enum Road { Off, Hunter, Court, Drop, Kit, Duel, Fallen, Home, Market, Highway, ChapterLink }
         Road road;
         YangguJourney journey;
         public Transform SparringPartner;
+        public GameObject CaseStreetModel, CaseBowlModel;
         Transform bundle, blade, cuff, robber, club, dropped;
         bool firstTiger, firstRoad, unsaved;
+        string loadIssue, caseNotice;
+        YangguMainlineSlot mainline;
 
-        void LoadJourney()
+        bool LoadJourney()
         {
-            var old = PlayerSaveData.FromJson(PlayerPrefs.GetString("Xingzhe.Kuaihuolin.Progression.v1",""));
-            journey = YangguJourney.Load(PlayerPrefs.GetString(SaveKey,""),old);
-        }
-
-        void Persist()
-        {
-            if (TownPreview) return;
             try
             {
-                PlayerPrefs.SetString(SaveKey,journey.Save());
-                PlayerPrefs.Save();
-                unsaved = false;
+                mainline ??= YangguMainlineSlot.ForApplication();
+                journey = mainline.Open();
+                return true;
             }
-            catch (PlayerPrefsException) { unsaved = true; }
+            catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
+                                          error is ArgumentException || error is PlayerPrefsException)
+            {
+                mainline?.Dispose();
+                loadIssue = "主线存档无法打开 · " + error.Message;
+                Debug.LogWarning(loadIssue);
+                return false;
+            }
+        }
+
+        bool Persist(CaseHandoff? handoff = null)
+        {
+            if (TownPreview || rehearsal) return false;
+            try
+            {
+                mainline.Write(journey, handoff ?? mainline.Handoff);
+                unsaved = false;
+                return true;
+            }
+            catch (Exception error) when (error is IOException || error is InvalidDataException || error is UnauthorizedAccessException)
+            {
+                Debug.LogWarning("主线存档写入失败 · " + error.Message);
+                unsaved = true;
+                return false;
+            }
+        }
+
+        void ContinueMainline()
+        {
+            if (TownPreview || rehearsal || !journey.Finished) return;
+            if (mainline.Handoff == CaseHandoff.None && !Persist(CaseHandoff.Pending))
+            {
+                if (Route) Route.SaveWarning = true;
+                return;
+            }
+            if (road == Road.Highway) Route.Leave();
+            road = Road.ChapterLink;
+            if (YangguChapterLink.TryEnter(gameObject.scene, mainline, journey, CaseStreetModel, CaseBowlModel, out caseNotice))
+                return;
+
+            tracking = false;
+            EnterTown(20);
+            RefreshKit();
         }
 
         Transform Prop(string label,Transform parent,Vector3 position,Vector3 size,PrimitiveType shape)
@@ -63,7 +102,7 @@ namespace Xingzhe.Arena
             else EnterTown(road==Road.Drop ? 12 : 20);
             RefreshKit();
             if(journey.RoadClear && journey.StreetStep!=Street.Entry && journey.StreetStep!=Street.Warrant) EnterStreet();
-            if(journey.Departed && !journey.Finished) BeginHighway();
+            if(journey.Departed && (mainline == null || mainline.Handoff == CaseHandoff.None)) BeginHighway();
             attack = dodge = false;
         }
 
@@ -77,6 +116,12 @@ namespace Xingzhe.Arena
 
         void UpdateRoad(Vector3 move,bool use,bool more,bool retry)
         {
+            if (road == Road.ChapterLink)
+            {
+                if (use) ContinueMainline();
+                else if (more) BeginHighway();
+                return;
+            }
             if(road==Road.Highway)
             {
                 HighwayFrame(move,use,more,retry);
@@ -192,6 +237,9 @@ namespace Xingzhe.Arena
                         (journey.KnowsHunter ? "猎户：溪边那包袱是我弟的。" : "猎户：搭把手。扶你。你站得起来么？") +
                         $"    E / A 随猎户下冈\n{(firstTiger ? "首通 +100 阅历" : "已通关")}    铁肘反击已解锁    葫芦 {gourd.Capacity} 口 · 每口恢复 {gourd.HealPerSip}";
                 case Road.Highway: return "";
+                case Road.ChapterLink:
+                    return "官道已通 · 赴东京交差\n" + caseNotice +
+                        "\nE / A 重试进入疑案    C / Y 回驿院";
                 case Road.Market: return trail && trail.gameObject.activeSelf ? "" : StreetPrompt();
                 case Road.Court:
                     if(Hero.position.z<10) return "阳谷县 · 入城    穿过朱门，走到左手公案旁。    WASD / 左摇杆";
@@ -204,7 +252,8 @@ namespace Xingzhe.Arena
                     return stats + "\nC / Y  " + (journey.Blade ? "卸猎刀" : "装备猎刀") +
                         "    空格 / B  " + (journey.Braced ? "卸护腕" : "戴护腕 +12 气血") + staff +
                         "\n" + (Hero.position.z<24 ? "往前走到黄土校场" : "E / A 点卯切磋") +
-                        (journey.StreetStep==Street.Warrant ? "    左键 / X 上官道" : journey.RoadClear ? "    左键 / X 查看归家进度" : "");
+                        (journey.Finished ? "    左键 / X 回驿院出口" : journey.StreetStep==Street.Warrant ?
+                            "    左键 / X 上官道" : journey.RoadClear ? "    左键 / X 查看归家进度" : "");
                 case Road.Duel:
                     return $"校场    气血 {journey.Hp}/{journey.MaxHp}    差役 {journey.EnemyHp}    " +
                         (journey.Staff ? (journey.Durability>0 ? $"棒耐久 {journey.Durability}  " : "棒折 · 出拳  ") : "") +

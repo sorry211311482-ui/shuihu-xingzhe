@@ -238,8 +238,12 @@ namespace Xingzhe.Arena
             feedback.text=SaveWarning?"保存失败":h.Flash>0?h.Feedback:h.Swing>0?h.Move.Name:"";
             keys.text="左键 连击    右键 格挡    空格 闪避    Q 锁定    Tab 换目标    C 换武器    B 行囊    E 互动";
             if(h.Hp<=0||j.Finished){
-                title.text=j.Finished?"官道已通  ·  赴京途中":"负伤倒地";
-                tip.text=j.Finished?"Enter  重练（不存档）      E  整备":"Enter  从检查点再战      E  整备";
+                title.text=j.Finished ? (d.TemporaryHighway ? "官道练习已完成" : "官道已通  ·  赴京途中") : "负伤倒地";
+                if (j.Finished)
+                    tip.text=d.TemporaryHighway ? "Enter / Start  重练      E / A  退出练习" :
+                        "E / A  继续主线    Enter / Start  重练    C / Y  整备";
+                else tip.text=d.TemporaryHighway ? "Enter / Start  从检查点再战      E / A  退出练习" :
+                    "Enter / Start  从检查点再战      E / A  整备";
                 keys.text="";feedback.text=SaveWarning?"保存失败":"";
             }
         }

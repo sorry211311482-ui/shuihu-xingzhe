@@ -6,13 +6,19 @@ namespace Xingzhe.Progression
         public int Posts { get; private set; }
         public bool Finished { get; private set; }
         int taken;
+        bool practice;
+        internal bool HighwayPractice => practice;
+        int RewardedPosts => practice ? Highway.Count : Posts;
         public bool Saber => (taken&1)!=0;
-        public bool Available(int index)=>index>=0 && index<Posts && (taken&(1<<index))==0;
+        public bool Available(int index)=>!practice && index>=0 && index<Posts && (taken&(1<<index))==0;
 
-        internal void Practice()
+        internal YangguJourney CreateHighwayPractice()
         {
-            Posts=taken=ranks=0;
-            Finished=false;
+            var run = Load(Save(), PlayerSaveData.FromJson(Chapters.ToJson()));
+            run.practice = true;
+            run.Posts = 0;
+            run.Finished = false;
+            return run;
         }
 
         public bool Depart()
