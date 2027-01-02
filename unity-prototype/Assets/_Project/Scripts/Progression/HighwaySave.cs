@@ -1,0 +1,60 @@
+namespace Xingzhe.Progression
+{
+    public sealed partial class YangguJourney
+    {
+        public bool Departed { get; private set; }
+        public int Posts { get; private set; }
+        public bool Finished { get; private set; }
+        int taken;
+        public bool Saber => (taken&1)!=0;
+        public bool Available(int index)=>index>=0 && index<Posts && (taken&(1<<index))==0;
+
+        internal void Practice()
+        {
+            Posts=taken=0;
+            Finished=false;
+        }
+
+        public bool Depart()
+        {
+            if(StreetStep!=Street.Warrant || Fighting || Finished) return false;
+            Departed=true;
+            return true;
+        }
+        public bool Secure(int index)
+        {
+            if(!Departed || index!=Posts || Posts>=Highway.Count) return false;
+            Posts++;
+            return true;
+        }
+        public bool Collect(int index)
+        {
+            if(!Available(index)) return false;
+            taken|=1<<index;
+            if(index==1) state|=State.Staff;
+            return true;
+        }
+        public bool Finish()
+        {
+            if(Posts!=Highway.Count || Finished) return false;
+            Finished=true;
+            return true;
+        }
+        public string Save()=>!Departed ? Legacy() :
+            $"2|{Legacy().Substring(2)}|{Posts}|{taken}|{(Finished?1:0)}";
+
+        static YangguJourney LoadHighway(string value, PlayerSaveData previous)
+        {
+            var fields=value.Split('|');
+            if(fields.Length!=5 || !int.TryParse(fields[2],out int posts) || posts<0 || posts>Highway.Count ||
+               !int.TryParse(fields[3],out int items) || items<0 || items>=(1<<posts) ||
+               (fields[4]!="0" && (fields[4]!="1" || posts!=Highway.Count))) return Load("",previous);
+            var j=Load("1|"+fields[1],previous);
+            if(!j.Depart() || ((items&2)!=0 && !j.HasStaff)) return Load("",previous);
+            j.Posts=posts;
+            j.taken=items;
+            j.Finished=fields[4]=="1";
+            return j;
+        }
+    }
+}

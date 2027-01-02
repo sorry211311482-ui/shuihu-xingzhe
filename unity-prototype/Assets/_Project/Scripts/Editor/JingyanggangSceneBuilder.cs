@@ -7,7 +7,7 @@ using Xingzhe.Arena;
 
 namespace Xingzhe.Editor
 {
-    public sealed class JingyanggangSceneBuilder
+    public sealed partial class JingyanggangSceneBuilder
     {
         private readonly Dictionary<Color, Material> paints = new Dictionary<Color, Material>();
         private readonly Color timber = new Color(.31f,.19f,.12f);
@@ -51,12 +51,25 @@ namespace Xingzhe.Editor
             var sun = new GameObject("斜阳").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1,.86f,.69f);
-            sun.intensity = 1.3f;
-            sun.transform.rotation = Quaternion.Euler(38,-38,0);
+            sun.intensity = 1.14f;
+            sun.shadows=LightShadows.Soft;
+            sun.shadowStrength=.87f;
+            QualitySettings.shadows=ShadowQuality.All;
+            QualitySettings.shadowDistance=65;
+            RenderSettings.ambientMode=UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor=new Color(.66f,.72f,.82f);
+            RenderSettings.ambientEquatorColor=new Color(.54f,.49f,.46f);
+            RenderSettings.ambientGroundColor=new Color(.38f,.32f,.29f);
+            RenderSettings.fog=true;
+            RenderSettings.fogMode=FogMode.ExponentialSquared;
+            RenderSettings.fogDensity=.026f;
+            RenderSettings.fogColor=new Color(.86f,.79f,.67f);
+            sun.transform.rotation = Quaternion.Euler(36,-142,0);
             var view = new GameObject("Main Camera").AddComponent<Camera>();
             view.gameObject.tag = "MainCamera";
             view.clearFlags = CameraClearFlags.SolidColor;
-            view.backgroundColor = new Color(.58f,.67f,.7f);
+            view.backgroundColor = RenderSettings.fogColor;
+            view.fieldOfView=51;
             view.transform.SetPositionAndRotation(new Vector3(.6f,2.6f,-4), Quaternion.Euler(13,0,0));
             driver.View = view.transform;
 
@@ -88,9 +101,13 @@ namespace Xingzhe.Editor
             Part(world,"虎场",stone,0,-.08f,48,16,.1f,16,PrimitiveType.Cylinder);
 
             driver.Hero = new GameObject("武松").transform;
-            Part(driver.Hero,"身",ink,0,.9f,0,.68f,.88f,.58f,PrimitiveType.Capsule);
-            Part(driver.Hero,"头巾",timber,0,1.65f,0,.42f,.42f,.42f,PrimitiveType.Sphere);
-            driver.Hand = Part(driver.Hero,"拳",gold,.42f,1,.3f,.23f,.23f,.23f);
+            var model=Asset("WuSong",driver.Hero,Vector3.zero);
+            model.localRotation=Quaternion.identity;
+            Dress(model);
+            var gait=driver.Hero.gameObject.AddComponent<WuSongStride>();
+            driver.Hand=new GameObject("拳").transform;
+            driver.Hand.SetParent(driver.Hero,false);
+            driver.Hand.localPosition=new Vector3(.42f,1,.3f);
             driver.Staff = Part(driver.Hero,"哨棒",timber,.42f,1,.3f,.075f,1,.075f,PrimitiveType.Cylinder);
             driver.Tiger = new GameObject("大虫").transform;
             driver.Tiger.position = new Vector3(0,0,51);
@@ -104,6 +121,12 @@ namespace Xingzhe.Editor
                     Part(driver.Tiger,"足",gold,side*.29f,.36f,end*.55f,.23f,.72f,.23f);
             }
             driver.Tiger.gameObject.SetActive(false);
+            BuildTown(driver);
+            BuildHighway(driver);
+            gait.strike=driver.Hand;
+            gait.weapon=driver.DaoModel;
+            gait.guard=driver.BracerModel;
+            gait.pole=driver.Staff;
         }
     }
 }
