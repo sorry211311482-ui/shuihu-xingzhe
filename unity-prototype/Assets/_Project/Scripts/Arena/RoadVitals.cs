@@ -31,7 +31,9 @@ namespace Xingzhe.Arena
             public Gauge hp;
             public RectTransform track;
         }
-        Tag[] tags=new Tag[3];
+        const float BadgeWidth = 146;
+        const float BadgeHeight = 36;
+        Tag[] tags=new Tag[BadgeLayout.Capacity];
         RectTransform bossPlate;
         Text bossName,bossAction,bossHp,heroName,heroAction,heroHp,heroEnergy;
         Gauge bossGauge,heroGauge,stamina;
@@ -87,10 +89,10 @@ namespace Xingzhe.Arena
             bossPlate.gameObject.SetActive(false);
             for(int i=0;i<tags.Length;i++){
                 var tag=tags[i]=new Tag();
-                tag.root=Box("敌情",Vector2.zero,new Vector2(146,36));
-                Paint(tag.root,0,3,146,30,new Color(.05f,.03f,.02f,.7f));
-                tag.caption=Caption(tag.root,0,5,146,15);
-                tag.track=Box("血线",new Vector2(.5f,.5f),new Vector2(146,36),tag.root);
+                tag.root=Box("敌情",Vector2.zero,new Vector2(BadgeWidth,BadgeHeight));
+                Paint(tag.root,0,3,BadgeWidth,30,new Color(.05f,.03f,.02f,.7f));
+                tag.caption=Caption(tag.root,0,5,BadgeWidth,15);
+                tag.track=Box("血线",new Vector2(.5f,.5f),new Vector2(BadgeWidth,BadgeHeight),tag.root);
                 tag.hp=Meter(tag.track,0,-11,134,4);
                 tag.root.gameObject.SetActive(false);
             }
@@ -118,37 +120,69 @@ namespace Xingzhe.Arena
                 title.text=$"驿院   {h.Wave+1} / {h.Waves}";
             }
             title.rectTransform.anchorMax=title.rectTransform.anchorMin=b!=null?new Vector2(.89f,.93f):new Vector2(.55f,.93f);
-            float aspect=Mathf.Max(.1f,lens.aspect);
-            float width=Mathf.Max(1280,720*aspect),height=width/aspect;
-            layout.Begin(width,height,146,36);
-            for(int i=0;i<tags.Length;i++){
-                int k=i-(3-h.Foes.Count);
-                if(!h.Active||h.Hp<=0||k<0||h.Foes[k].Hp<=0)tags[i].root.gameObject.SetActive(false);
-            }
-            if(!h.Active||h.Hp<=0)return;
-            for(int order=0;order<3;order++)
-            for(int i=0;i<tags.Length;i++){
-                int index=i-(3-h.Foes.Count);
-                if(index<0)continue;
-                var tag=tags[i];
-                var f=h.Foes[index];if(f.Hp<=0)continue;
-                bool boss=f.Kind==2,locked=h.Locked==f;
-                if(order!=(locked?0:f.Tell>0?1:2))continue;
-                if(boss&&!locked&&f.Tell==0){tag.root.gameObject.SetActive(false);continue;}
-                var pos=lens.WorldToViewportPoint(Men[i].position+Vector3.up*2.22f);
-                if(!layout.Place(pos.x,pos.y,pos.z,out float x,out float y)){tag.root.gameObject.SetActive(false);continue;}
-                tag.root.anchorMin=tag.root.anchorMax=new Vector2(x/width,y/height);
-                tag.root.anchoredPosition=Vector2.zero;
-                tag.root.gameObject.SetActive(true);
-                tag.track.gameObject.SetActive(!boss);
-                var foe=RoadStatus.Enemy(f);
-                string who=boss?"石横":f.Kind==1?"棍手":"刀客";
-                tag.caption.text=(locked?"◆ ":"")+who+"  "+foe.Action;
-                tag.caption.color=f.Tell>0||f.Stun>0||locked?Hint(f):Color.white;
+            DrawBadges();
+        }
 
-                tag.hp.Show(f,foe.Fraction,locked?Fire:Red);
+        void DrawBadges()
+        {
+            float aspect = Mathf.Max(.1f, lens.aspect);
+            float width = Mathf.Max(1280, 720 * aspect);
+            float height = width / aspect;
+            layout.Begin(width, height, BadgeWidth, BadgeHeight, Time.deltaTime);
+
+            int first = tags.Length - h.Foes.Count;
+            if (h.Active && h.Hp > 0)
+            {
+                for (int slot = Mathf.Max(0, first); slot < tags.Length; slot++)
+                {
+                    var foe = h.Foes[slot - first];
+                    bool locked = h.Locked == foe;
+                    if (foe.Hp <= 0 || (foe.Kind == 2 && !locked && foe.Tell == 0))
+                        continue;
+
+                    var head = lens.WorldToViewportPoint(Men[slot].position + Vector3.up * 2.22f);
+                    var priority = locked ? BadgeLayout.Priority.Locked :
+                        foe.Tell > 0 ? BadgeLayout.Priority.Attacking : BadgeLayout.Priority.Normal;
+                    layout.Submit(slot, foe, head.x, head.y, head.z, priority);
+                }
+            }
+
+            layout.Resolve();
+            for (int slot = 0; slot < tags.Length; slot++)
+            {
+                var tag = tags[slot];
+                bool visible = layout.TryGetPosition(slot, out float x, out float y);
+                if (tag.root.gameObject.activeSelf != visible)
+                    tag.root.gameObject.SetActive(visible);
+                if (!visible)
+                    continue;
+
+                var foe = h.Foes[slot - first];
+                bool boss = foe.Kind == 2;
+                bool locked = h.Locked == foe;
+                tag.root.anchorMin = tag.root.anchorMax = new Vector2(x / width, y / height);
+                tag.root.anchoredPosition = Vector2.zero;
+                tag.track.gameObject.SetActive(!boss);
+                var status = RoadStatus.Enemy(foe);
+                string who = boss ? "石横" : foe.Kind == 1 ? "棍手" : "刀客";
+                tag.caption.text = (locked ? "◆ " : "") + who + "  " + status.Action;
+                tag.caption.color = foe.Tell > 0 || foe.Stun > 0 || locked ? Hint(foe) : Color.white;
+                tag.hp.Show(foe, status.Fraction, locked ? Fire : Red);
             }
         }
+
+        void ResetBadgeLayout()
+        {
+            layout.Reset();
+            foreach (var tag in tags)
+            {
+                if (tag == null)
+                    continue;
+                tag.root.gameObject.SetActive(false);
+                tag.hp.owner = null;
+            }
+        }
+
         readonly BadgeLayout layout=new BadgeLayout();
     }
 }
