@@ -73,32 +73,7 @@ namespace Xingzhe.Editor
             view.transform.SetPositionAndRotation(new Vector3(.6f,2.6f,-4), Quaternion.Euler(13,0,0));
             driver.View = view.transform;
 
-            Part(world,"山林",new Color(.32f,.37f,.25f),0,-.12f,25,50,.2f,80);
-            Part(world,"古道",new Color(.59f,.46f,.32f),0,-.05f,19,5,.1f,44);
-            Part(world,"溪流",stone,-6,0,10,1,.04f,18);
-            for (int i=0; i<19; i++)
-            {
-                foreach (int side in new[]{-1,1})
-                {
-                    if (side < 0 && i >= 6 && i <= 8) continue;
-                    float x = side * ((i >= 13 ? 11 : 7) + i%3);
-                    Part(world,"松干",timber,x,2,i*3,.55f,4,.55f);
-                    Part(world,"松冠",pine,x,4,i*3,4,4+i%4,4,PrimitiveType.Sphere);
-                }
-            }
-            Part(world,"分道山岩",stone,0,.4f,10,4,2,6,PrimitiveType.Sphere);
-            Part(world,"破包袱",gold,-4,.28f,12,.7f,.56f,.6f,PrimitiveType.Sphere);
-            Part(world,"酒肆",timber,-6,1.5f,21,5,3,5);
-            Part(world,"飞檐",ink,-6,3.1f,21,6,.36f,6);
-            Part(world,"酒旗杆",timber,-3,2.6f,19,.12f,5.2f,.12f);
-            Part(world,"酒旗",new Color(.9f,.18f,.08f),-2.45f,4,19,1,2,.07f);
-            Part(world,"酒案",timber,-3,.5f,21,1,1,3);
-            for (int i=0; i<3; i++)
-                Part(world,"酒碗",gold,-2.8f,1.07f,20.5f+i*.5f,.35f,.09f,.35f,PrimitiveType.Cylinder);
-            Part(world,"县榜",gold,3,1.4f,31,1.5f,2.8f,.2f);
-            Part(world,"官印",new Color(.7f,.1f,.05f),3,1,30.88f,.4f,.4f,.04f);
-            Part(world,"青石",stone,-2,.35f,39,2,1.2f,2,PrimitiveType.Sphere);
-            Part(world,"虎场",stone,0,-.08f,48,16,.1f,16,PrimitiveType.Cylinder);
+            AssembleJingyanggangUrpRidge(world, driver, sun, view);
 
             driver.Hero = new GameObject("武松").transform;
             var model=Asset("WuSong",driver.Hero,Vector3.zero);
@@ -109,20 +84,12 @@ namespace Xingzhe.Editor
             driver.Hand.SetParent(driver.Hero,false);
             driver.Hand.localPosition=new Vector3(.42f,1,.3f);
             driver.Staff = Part(driver.Hero,"哨棒",timber,.42f,1,.3f,.075f,1,.075f,PrimitiveType.Cylinder);
-            driver.Tiger = new GameObject("大虫").transform;
-            driver.Tiger.position = new Vector3(0,0,51);
-            Part(driver.Tiger,"虎身",gold,0,.78f,0,.85f,.85f,1.9f,PrimitiveType.Sphere);
-            driver.Head = Part(driver.Tiger,"伏肩",gold,0,1,1,.72f,.72f,.72f);
-            driver.Tail = Part(driver.Tiger,"尾",ink,0,.82f,-1.44f,.1f,.1f,1.3f);
-            foreach (int side in new[]{-1,1})
-            {
-                Part(driver.Tiger,"耳",ink,side*.27f,1.38f,1,.18f,.2f,.16f);
-                foreach (int end in new[]{-1,1})
-                    Part(driver.Tiger,"足",gold,side*.29f,.36f,end*.55f,.23f,.72f,.23f);
-            }
-            driver.Tiger.gameObject.SetActive(false);
+            var staffCol = driver.Staff.GetComponent<Collider>();
+            if (staffCol != null) Object.DestroyImmediate(staffCol);
+            BuildSculptedTiger(world, driver);
             BuildTown(driver);
             BuildHighway(driver);
+            FinalizeUrpSceneMaterials(world, driver);
             gait.strike=driver.Hand;
             gait.weapon=driver.DaoModel;
             gait.guard=driver.BracerModel;
