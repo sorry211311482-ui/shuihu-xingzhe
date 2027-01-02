@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.Highway23.PlayMode",
+  "references": ["Xingzhe.Core", "UnityEngine.UI"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}
