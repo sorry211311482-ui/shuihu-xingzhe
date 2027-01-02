@@ -141,6 +141,7 @@ namespace Xingzhe.Arena
 
         private void Follow()
         {
+            if (road == Road.Highway) return; // HighwayView tracks the road camera in LateUpdate.
             var forward = road == Road.Duel || (road==Road.Off && Tiger.gameObject.activeSelf) ? Hero.forward : Vector3.forward;
             var right = new Vector3(forward.z,0,-forward.x);
             if (road==Road.Market && journey.StreetStep==Progression.Street.Morning)

@@ -12,13 +12,21 @@ namespace Xingzhe.Arena
         public HighwayView Route;
         Highway highway;
         YangguJourney original;
-        bool queuedHit,queuedRoll,rehearsal;
+        bool queuedHit,queuedRoll,rehearsal,shiHengDuel;
         float accumulator;
-        public void PreviewHighway()
+        public void PreviewHighway() => PreviewHighway(false);
+
+        internal void PreviewHighway(bool duel)
         {
             if(!TownPreview)return;
+            shiHengDuel=duel;
             journey=YangguJourney.Load("1|4155");
             journey.ClaimStaff();
+            if(shiHengDuel){
+                journey.Depart();
+                journey.Secure(0);
+                journey.EquipStaff();
+            }
             BeginHighway();
         }
         void BeginHighway()
@@ -35,6 +43,7 @@ namespace Xingzhe.Arena
             attack=dodge=queuedHit=queuedRoll=false;
             accumulator=0;
             highway=new Highway(journey);
+            if(shiHengDuel)highway.StartShiHengDuel();
             Route.gameObject.SetActive(true);
             Route.Begin(this,highway,font);
             SyncHighway();
@@ -85,12 +94,19 @@ namespace Xingzhe.Arena
             var h=highway;
             if(h.Hp==0 || journey.Finished){
                 if(retry){
-                    if(journey.Finished)BeginHighway();
-                    else {h.Retry();Route.ResetActors(restoreJars:true);queuedHit=queuedRoll=false;}
+                    if(journey.Finished){
+                        if(shiHengDuel)PreviewHighway(true);
+                        else BeginHighway();
+                    }else{
+                        h.Retry();
+                        if(shiHengDuel)h.StartShiHengDuel();
+                        Route.ResetActors(restoreJars:true);
+                        queuedHit=queuedRoll=false;
+                    }
                 }else if(use){
                     Route.Leave();
                     if(rehearsal)journey=original;
-                    original=null;rehearsal=false;
+                    original=null;rehearsal=shiHengDuel=false;
                     road=Road.Kit;
                     EnterTown(20);
                     RefreshKit();

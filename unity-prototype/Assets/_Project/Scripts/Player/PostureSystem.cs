@@ -34,11 +34,13 @@ namespace Xingzhe.Player
                 OnPostureBroken?.Invoke();
         }
 
-        public void TickDecay(float dt)
+        public void TickDecay(float dt) => TickDecay(dt, allowWhileBroken: false);
+
+        internal void TickDecay(float dt, bool allowWhileBroken)
         {
             if (dt < 0f || float.IsNaN(dt) || float.IsInfinity(dt))
                 throw new ArgumentOutOfRangeException(nameof(dt));
-            if (!IsBroken)
+            if (!IsBroken || allowWhileBroken)
                 Current = Math.Max(0f, Current - DecayPerSecond * dt);
         }
 

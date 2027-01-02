@@ -10,6 +10,9 @@ namespace Xingzhe.Arena
         static readonly Color Ink=new Color(.055f,.034f,.024f,.8f);
         static readonly Color Red=new Color(.79f,.16f,.105f);
         static readonly Color Fire=new Color(1,.35f,.12f);
+        static readonly Color PostureGold=new Color(.99f,.72f,.31f);
+        static readonly Color BrokenBlue=new Color(.58f,.9f,1);
+        static readonly Color PostureEdge=new Color(.49f,.36f,.23f,.88f);
         class Gauge
         {
             public Image fill,scar;
@@ -35,6 +38,8 @@ namespace Xingzhe.Arena
         RectTransform bossPlate;
         Text bossName,bossAction,bossHp,heroName,heroAction,heroHp,heroEnergy;
         Gauge bossGauge,heroGauge,stamina;
+        Text bossPostureLabel;
+        Image bossPostureTrack,bossPostureFill;
         Image Paint(Transform parent,float x,float y,float w,float height,Color color){
             var r=Box("纹",new Vector2(.5f,.5f),new Vector2(w,height),parent);
             r.anchoredPosition=new Vector2(x,y);
@@ -79,11 +84,19 @@ namespace Xingzhe.Arena
             heroGauge=Meter(hero,41,0,169,8);
             stamina=Meter(hero,41,-24,169,5);
             bossPlate=Box("头目",new Vector2(.5f,.89f),new Vector2(532,86));
-            Paint(bossPlate,0,12,530,58,new Color(.055f,.027f,.016f,.68f));
+            Paint(bossPlate,0,3,530,76,new Color(.055f,.027f,.016f,.68f));
             bossName=Caption(bossPlate,0,21,230,24);
             bossHp=Caption(bossPlate,177,21,128,17,TextAnchor.MiddleRight);
             bossAction=Caption(bossPlate,-177,21,128,17,TextAnchor.MiddleLeft);
             bossGauge=Meter(bossPlate,0,-6,476,11,true);
+            bossGauge.fill.name="石横血量填充";
+            bossPostureLabel=Caption(bossPlate,-195,-23,90,13,TextAnchor.MiddleLeft);
+            bossPostureTrack=Paint(bossPlate,46,-23,386,7,PostureEdge);
+            bossPostureTrack.name="石横架势条";
+            Paint(bossPostureTrack.transform,0,0,382,3,Ink);
+            bossPostureFill=Paint(bossPostureTrack.transform,-191,0,382,3,PostureGold);
+            bossPostureFill.name="石横架势填充";
+            bossPostureFill.rectTransform.pivot=new Vector2(0,.5f);
             bossPlate.gameObject.SetActive(false);
             for(int i=0;i<tags.Length;i++){
                 var tag=tags[i]=new Tag();
@@ -96,7 +109,7 @@ namespace Xingzhe.Arena
             }
         }
         static Color Hint(Highway.Foe f)=>f.Tell>0?(f.Tell<=12?Color.yellow:new Color(1,.56f,.36f)):
-            f.Stun>0?new Color(.58f,.9f,1):Gilt;
+            f.Stun>0?BrokenBlue:Gilt;
         void DrawVitals(){
             var j=h.Journey;var self=RoadStatus.Hero(h);
             heroName.text=$"武松 Lv.{j.Level}  {j.Weapon(j.Slot)}  阅历{j.Xp}";
@@ -115,6 +128,10 @@ namespace Xingzhe.Arena
                 bossAction.text=state.Action;bossAction.color=Hint(b);
                 bossHp.text=$"{state.Hp} / {state.Max}";
                 bossGauge.Show(b,state.Fraction,state.Rage?Fire:Red);
+                bossPostureFill.rectTransform.localScale=new Vector3(b.Posture/b.MaxPosture,1,1);
+                bossPostureTrack.color=b.PostureBroken?BrokenBlue:PostureEdge;
+                bossPostureLabel.color=b.PostureBroken?BrokenBlue:b.CanBreakPosture?PostureGold:Gilt;
+                bossPostureLabel.text=b.PostureBroken?"架势已破":b.CanBreakPosture?"架势":"架势待恢复";
                 title.text=$"驿院   {h.Wave+1} / {h.Waves}";
             }
             title.rectTransform.anchorMax=title.rectTransform.anchorMin=b!=null?new Vector2(.89f,.93f):new Vector2(.55f,.93f);

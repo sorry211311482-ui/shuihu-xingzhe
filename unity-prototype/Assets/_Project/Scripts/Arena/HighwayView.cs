@@ -233,6 +233,7 @@ namespace Xingzhe.Arena
             if(h.Active)title.text+=$"    {h.Wave+1} / {h.Waves}";
             int spot=Spot();
             tip.text=spot>=0?"E / A    "+prompts[spot]+(clock<expiry?"\n"+message:""):clock<expiry?message:
+                h.LiveBoss()!=null?"三连末击命中或金字时格挡，可削架势":
                 h.Active?"见红字防守，金字时格挡可反击":j.Points>0?"按 B 打开行囊，可强化武器":j.Posts==1&&h.Z<25?"前方路中有雁翎刀，可直接赶路":"";
             RefreshSpeech();
             feedback.text=SaveWarning?"保存失败":h.Flash>0?h.Feedback:h.Swing>0?h.Move.Name:"";

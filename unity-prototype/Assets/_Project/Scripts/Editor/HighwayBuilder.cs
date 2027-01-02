@@ -9,16 +9,26 @@ namespace Xingzhe.Editor
     public sealed partial class JingyanggangSceneBuilder
     {
         [MenuItem("Xingzhe/Preview Highway Ambush")]
-        public static void PreviewHighway()
+        public static void PreviewHighway() => OpenHighwayPreview(shiHengDuel: false);
+
+        [MenuItem("Xingzhe/Preview Shi Heng Posture Duel")]
+        public static void PreviewShiHengDuel() => OpenHighwayPreview(shiHengDuel: true);
+
+        static void OpenHighwayPreview(bool shiHengDuel)
         {
             if(EditorApplication.isPlayingOrWillChangePlaymode || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+            PopulateHighwayPreview(shiHengDuel);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        public static void PopulateHighwayPreview(bool shiHengDuel)
+        {
             var b=new JingyanggangSceneBuilder();
             b.Assemble();
             var d=b.townDriver;
             d.TownPreview=true;
-            d.gameObject.AddComponent<HighwayPreview>();
-            EditorSceneManager.MarkSceneDirty(scene);
+            d.gameObject.AddComponent<HighwayPreview>().ShiHengDuel=shiHengDuel;
         }
         void BuildHighway(JingyanggangDriver driver)
         {
