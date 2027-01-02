@@ -1,0 +1,17 @@
+{
+  "name": "Xingzhe.Shizilou.EditModeTests",
+  "rootNamespace": "Xingzhe.Shizilou.Tests.EditMode",
+  "references": [
+    "Xingzhe.Core",
+    "Xingzhe.Shizilou",
+    "Xingzhe.Shizilou.Editor",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "autoReferenced": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

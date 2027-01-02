@@ -1,0 +1,9 @@
+{
+  "name": "Xingzhe.Shizilou",
+  "rootNamespace": "Xingzhe.Shizilou",
+  "references": [
+    "Xingzhe.Core",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ]
+}
