@@ -5,7 +5,9 @@ namespace Xingzhe.Arena
     [DefaultExecutionOrder(100)]
     public sealed class HighwayPreview:MonoBehaviour
     {
-        void Start()=>GetComponent<JingyanggangDriver>().PreviewHighway();
+        public bool ShiHengDuel;
+
+        void Start()=>GetComponent<JingyanggangDriver>().PreviewHighway(ShiHengDuel);
     }
 }
 #endif

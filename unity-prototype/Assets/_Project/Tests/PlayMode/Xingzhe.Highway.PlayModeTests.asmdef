@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.Highway.PlayModeTests",
+  "references": ["Xingzhe.Core", "Unity.InputSystem", "UnityEngine.UI"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -13,6 +13,12 @@ namespace Xingzhe.Progression
         {
             public int Kind,Hp,Max,Tell,Stun,Recover,Strike;
             public float X,Z;
+            readonly ShiHengPosture posture;
+            public float Posture => posture?.Remaining ?? 0f;
+            public float MaxPosture => posture == null ? 0f : ShiHengPosture.Capacity;
+            public bool PostureBroken => Hp > 0 && posture?.Broken == true;
+            public bool CanBreakPosture => Hp > 0 && posture?.CanBreak == true;
+            internal bool StaggerProtected => posture?.StaggerProtected == true;
             public float Reach=>Kind==1 ? 2.9f : Kind==2 ? 2.55f : 2.05f;
             public bool Furious=>Kind==2 && Hp<=Max/2;
             public int Windup=>Kind==2 ? (Furious?34:51) : Kind==1 ? 38 : 32;
@@ -20,7 +26,18 @@ namespace Xingzhe.Progression
             {
                 Kind=kind; X=x; Z=z;
                 Max=Hp=kind==2 ? 520 : kind==1 ? 205 : 165;
+                if (kind == 2) posture = new ShiHengPosture();
             }
+
+            internal void DamagePosture(float amount)
+            {
+                if (Hp <= 0 || posture?.Hit(amount) != true) return;
+                Tell = Strike = Recover = 0;
+                Stun = ShiHengPosture.BreakTicks;
+            }
+
+            internal void StepPosture(float distance) => posture?.Step(Stun > 0,
+                distance > ShiHengPosture.DisengageDistance && Tell == 0 && Strike == 0);
         }
         public readonly List<Foe> Foes=new List<Foe>();
         public readonly YangguJourney Journey;
@@ -66,6 +83,17 @@ namespace Xingzhe.Progression
                 Foes.Add(new Foe(1,-4,Second+4));
             }
             gap=42;
+        }
+        // Isolated preview only. The normal route reaches this spawn after four waves.
+        internal void StartShiHengDuel()
+        {
+            Z = Second;
+            Wave = Waves - 2;
+            Active = true;
+            Reinforce();
+            // Keep the actor slots so the view still uses Shi Heng's rig.
+            for (int i = 1; i < Foes.Count; i++) Foes[i].Hp = 0;
+            Foes[0].Z = Z + 3.2f;
         }
         void Reinforce()
         {
@@ -123,10 +151,11 @@ namespace Xingzhe.Progression
                     damage/=3;
                 Freeze=counter?6:Combo==3?4:2;
                 f.Hp=Math.Max(0,f.Hp-damage);
-                if(f.Kind!=2 || f.Tell==0 || counter){
+                if(!f.StaggerProtected && (f.Kind!=2 || f.Tell==0 || counter)){
                     f.Stun=counter?44:Combo==3?26:10;
                     f.Tell=0;
                 }
+                if(!counter && Combo==3)f.DamagePosture(ShiHengPosture.FinisherLoss);
                 Contact?.Invoke(counter?Impact.Counter:Combo==3?Impact.Heavy:Impact.Hit,f.X,f.Z,FaceX,FaceZ);
                 float push=counter?.7f:Move.Push;
                 // Separation can leave a foe outside the bounds for a frame. That correction is not knockback.
@@ -144,7 +173,10 @@ namespace Xingzhe.Progression
             if(Distance(f)>f.Reach || Evade>0){FeedbackFor("避开");return;}
             if(Blocking && Parry>0){
                 Contact?.Invoke(Impact.Parry,X,Z,f.X-X,f.Z-Z);
-                Counter=45; f.Stun=52; FeedbackFor(BreakFeedback);return;
+                Counter=45;
+                if(!f.StaggerProtected)f.Stun=52;
+                f.DamagePosture(ShiHengPosture.PerfectGuardLoss);
+                FeedbackFor(BreakFeedback);return;
             }
             int damage=f.Kind==2?39:f.Kind==1?26:22;
             if(Blocking && Energy>=18){
@@ -234,6 +266,7 @@ namespace Xingzhe.Progression
                     f.X+=(f.X-X)*k;f.Z+=d>.001f?(f.Z-Z)*k:.88f;
                 }
                 Dec(ref f.Recover);Dec(ref f.Stun);Dec(ref f.Strike);
+                f.StepPosture(d);
                 if(f.Tell>0){busy=true;if(--f.Tell==0)Resolve(f);}
             }
             if(Hp<=0)return;

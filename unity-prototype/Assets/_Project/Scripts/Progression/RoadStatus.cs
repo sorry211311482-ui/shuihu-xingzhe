@@ -16,7 +16,7 @@ namespace Xingzhe.Progression
             string action;
             switch(f.State()){
                 case FighterState.Down:action="倒地";break;
-                case FighterState.Stunned:action="硬直";break;
+                case FighterState.Stunned:action=f.PostureBroken?"破防 · 追击":"硬直";break;
                 case FighterState.Windup:action=f.Tell<=12?"格挡！":"蓄势";break;
                 case FighterState.Attack:action="出招";break;
                 case FighterState.Recovery:action="收招";break;
