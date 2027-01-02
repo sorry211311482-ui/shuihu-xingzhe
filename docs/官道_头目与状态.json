@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "basis": "Combat20-Unity.zip",
+  "boss": {"kind":2,"title":"拦路虎","name":"石横","display":"拦路虎·石横"},
+  "rules":[
+    "登场和血量事件只看驿院末波存活的 Kind 2。路过 z=54 的原句保留为院内喊话，不触发血条。",
+    "每次伤害结算完毕后检查存活和同场随从。死亡优先，撤掉该头目的字幕与血条。随从只算同场存活的刀客、棍手。",
+    "按优先级从高到低取首条匹配字幕。跨过多个阈值只播一条，狂怒状态仍独立显示。求援中最后一名随从倒下就收声。",
+    "每组每场只触发一次，死亡重试清空组记录。开场不排队，危险提示抢占时丢弃旧句。字幕不控制镜头、移动、攻击或战斗计时。",
+    "low 的五分之一只做台词阈值，不增加战斗阶段。rage 沿用 Furious。状态标签即时刷新，反击提示不占对白位置。"
+  ],
+  "lines":[
+    {"id":"arrival","group":"entry","priority":1,"event":"spawn","text":"打虎的？我这儿也有头虎！","seconds":2.5},
+    {"id":"rage","group":"rage","priority":2,"event":"crossHalf","text":"好身手！再接我一招！","seconds":2.0},
+    {"id":"call","group":"low","priority":3,"event":"crossFifth","allies":true,"text":"弟兄们，拦住他！","seconds":1.6},
+    {"id":"alone","group":"low","priority":3,"event":"crossFifth","allies":false,"text":"这条道……老子还守得住！","seconds":2.3}
+  ],
+  "labels":[
+    {"who":"武松","when":"Hp / Journey.MaxHp","text":"气血"},
+    {"who":"武松","when":"Energy","text":"体力"},
+    {"who":"武松","when":"Blocking","text":"格挡"},
+    {"who":"武松","when":"Counter > 0 且仍可发起反击","text":"可反击"},
+    {"who":"武松","when":"已缓冲且其余出招条件满足，仅 Energy < choice.Cost","text":"体力不足"},
+    {"who":"刀客、棍手、石横","when":"Tell > 0 且未受制","text":"蓄势"},
+    {"who":"刀客、棍手、石横","when":"Stun > 0","text":"硬直"},
+    {"who":"石横","when":"Hp > 0 且 Furious","text":"狂怒"},
+    {"who":"任务栏","when":"头目倒下且有随从存活","text":"清掉余贼"}
+  ],
+  "cases":[
+    {"before":null,"after":100,"livingAllies":2,"line":"arrival"},
+    {"before":51,"after":50,"livingAllies":2,"line":"rage"},
+    {"before":50,"after":49,"livingAllies":2,"line":null},
+    {"before":21,"after":20,"livingAllies":1,"line":"call"},
+    {"before":21,"after":20,"livingAllies":0,"line":"alone"},
+    {"before":63,"after":12,"livingAllies":1,"line":"call"},
+    {"before":63,"after":12,"livingAllies":0,"line":"alone"},
+    {"before":12,"after":8,"livingAllies":0,"line":null},
+    {"before":70,"after":0,"livingAllies":2,"line":null},
+    {"before":21,"after":0,"livingAllies":0,"line":null}
+  ],
+  "caseUnit":"测试血量按满值100举例。运行时按实际Max计算。"
+}
