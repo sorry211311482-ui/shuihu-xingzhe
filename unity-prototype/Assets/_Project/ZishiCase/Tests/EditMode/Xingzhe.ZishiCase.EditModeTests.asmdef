@@ -1,0 +1,7 @@
+{
+  "name": "Xingzhe.ZishiCase.EditModeTests",
+  "references": ["Xingzhe.ZishiCase"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

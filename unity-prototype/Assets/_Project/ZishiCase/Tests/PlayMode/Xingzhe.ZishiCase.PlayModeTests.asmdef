@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.ZishiCase.PlayModeTests",
+  "references": ["Xingzhe.ZishiCase"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}
