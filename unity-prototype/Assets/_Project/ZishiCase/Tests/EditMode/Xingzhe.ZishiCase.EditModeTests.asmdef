@@ -1,6 +1,10 @@
 {
   "name": "Xingzhe.ZishiCase.EditModeTests",
-  "references": ["Xingzhe.ZishiCase"],
+  "references": [
+    "Xingzhe.ZishiCase",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
   "includePlatforms": ["Editor"],
   "autoReferenced": false,
   "optionalUnityReferences": ["TestAssemblies"]

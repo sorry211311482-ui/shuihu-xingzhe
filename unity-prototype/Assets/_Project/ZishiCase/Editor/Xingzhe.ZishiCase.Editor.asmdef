@@ -1,6 +1,11 @@
 {
   "name": "Xingzhe.ZishiCase.Editor",
   "rootNamespace": "Xingzhe.ZishiCase.Editor",
-  "references": ["Xingzhe.ZishiCase"],
+  "references": [
+    "Xingzhe.ZishiCase",
+    "Xingzhe.Core",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
   "includePlatforms": ["Editor"]
 }

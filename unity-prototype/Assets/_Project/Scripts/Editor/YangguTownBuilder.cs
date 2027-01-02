@@ -229,6 +229,7 @@ namespace Xingzhe.Editor
             }
             }
             BuildHouse(driver);
+            EnhanceYangguUrpEnvironment(driver);
         }
 
         void BuildHouse(JingyanggangDriver driver)

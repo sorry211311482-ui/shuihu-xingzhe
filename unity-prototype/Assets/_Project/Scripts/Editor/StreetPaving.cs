@@ -15,13 +15,14 @@ namespace Xingzhe.Editor
                 fade.SetPixel(x,y,new Color(.065f,.041f,.026f,.68f*Mathf.Pow(Mathf.Clamp01(1-radius),3)));
             }
             fade.Apply();
-            var shade=new Material(Shader.Find("Unlit/Transparent")){mainTexture=fade};
+            var shade=Xingzhe.Arena.YangguUrpMaterialLibrary.CreateFootContactShadowMaterial(fade);
             Transform Shadow(string name){
                 var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
                 Object.DestroyImmediate(quad.GetComponent<Collider>());
                 quad.name=name;
                 var r=quad.GetComponent<Renderer>();r.sharedMaterial=shade;
                 r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows=false;
                 quad.transform.SetParent(gait.transform,false);
                 quad.transform.localRotation=Quaternion.Euler(90,0,0);
                 return quad.transform;
