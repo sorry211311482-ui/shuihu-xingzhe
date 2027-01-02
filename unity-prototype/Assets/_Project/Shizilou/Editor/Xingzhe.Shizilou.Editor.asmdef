@@ -1,0 +1,12 @@
+{
+  "name": "Xingzhe.Shizilou.Editor",
+  "rootNamespace": "Xingzhe.Shizilou.Editor",
+  "references": [
+    "Xingzhe.Core",
+    "Xingzhe.Shizilou",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

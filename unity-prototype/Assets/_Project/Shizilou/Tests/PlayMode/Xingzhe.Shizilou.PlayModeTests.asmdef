@@ -1,0 +1,14 @@
+{
+  "name": "Xingzhe.Shizilou.PlayModeTests",
+  "rootNamespace": "Xingzhe.Shizilou.Tests.PlayMode",
+  "references": [
+    "Xingzhe.Core",
+    "Xingzhe.Shizilou",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}
