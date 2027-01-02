@@ -26,8 +26,8 @@ namespace Xingzhe.Progression
         public int Durability { get; private set; }
         public bool LongReach => Staff && (!Fighting || Durability>0);
         public int MaxHp => 100 + (Level-1)*10 + (Braced ? 12 : 0);
-        public int Damage => (LongReach ? 22 : Blade ? (Saber ? 26 : 18) : 12) + (Level-1)*2;
-        public float Reach => LongReach ? 2.8f : Blade ? 2.3f : 1.6f;
+        public int Damage => Power(LongReach?2:Blade?1:0);
+        public float Reach => Range(LongReach?2:Blade?1:0);
         public int Hp { get; private set; }
         public int EnemyHp { get; private set; }
         public bool Fighting => Hp > 0 && EnemyHp > 0;

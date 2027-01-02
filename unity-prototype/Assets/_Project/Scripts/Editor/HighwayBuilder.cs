@@ -1,4 +1,5 @@
 #if UNITY_EDITOR
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -34,6 +35,7 @@ namespace Xingzhe.Editor
             }
             var land=RoadScenery(root);
             route.Sign=land.Find("Toll");
+            route.KnockbackJars=land.Cast<Transform>().Where(piece=>piece.name=="Jar").ToArray();
             // Continue the tree line beyond the last playable post.
             var beyond=Spawn("Forest",0,100);
             var trail=System.Array.Find(beyond.GetComponentsInChildren<Renderer>(),r=>r.name.StartsWith("Trail"));

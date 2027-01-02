@@ -5,20 +5,51 @@ using Xingzhe.Progression;
 namespace Xingzhe.Arena
 {
     [DefaultExecutionOrder(900)]
-    public sealed class HighwayView:MonoBehaviour
+    public sealed partial class HighwayView:MonoBehaviour
     {
         public Transform[] Men, Weapons, Drops, Gates, Breakables;
+        public Transform[] KnockbackJars=System.Array.Empty<Transform>();
         public Transform Sign,Rope,Sabre;
         public bool SaveWarning;
         JingyanggangDriver d;
         Highway h;
         RoadPose player;
+        ArmsPose arms;
+        Transform longPole;
         RoadPose[] poses;
         Transform[] hands;
         Transform hand;
-        Text title,tip,status,feedback,keys;
-        Text[] badges;
-        RectTransform health,energy;
+        Text title,tip,feedback,keys,speech;
+        RoadDebris[] fragments;
+        SceneryJar[] jars;
+        // Include shoulder contact with jars just outside the enemy movement boundary.
+        const float FoeImpactRadius=.6f;
+        sealed class SceneryJar
+        {
+            public readonly Transform Prop;
+            public readonly Vector2 Center;
+            public readonly float Radius;
+            public RoadDebris Debris;
+
+            public SceneryJar(Transform prop)
+            {
+                Prop=prop;
+                var bounds=new Bounds(prop.position,Vector3.zero);
+                foreach(var renderer in prop.GetComponentsInChildren<MeshRenderer>())bounds.Encapsulate(renderer.bounds);
+                Center=new Vector2(bounds.center.x,bounds.center.z);
+                Radius=Mathf.Max(bounds.extents.x,bounds.extents.z)+FoeImpactRadius;
+            }
+        }
+        HighwayEffects fx;
+        ImpactAudio sounds;
+        int contacts;
+        void OnDisable(){StopSpeech();ResetCharacterAnimation(false);}
+        void OnDestroy()
+        {
+            if(h!=null)h.FoeKnockedBack-=ShatterJar;
+            fx?.Dispose();
+            ReleaseCharacterAnimation();
+        }
         Camera lens;
         Font font;
         Transform panel;
@@ -36,37 +67,92 @@ namespace Xingzhe.Arena
         }
         public void Begin(JingyanggangDriver driver,Highway game,Font type)
         {
+            if(h!=null)h.FoeKnockedBack-=ShatterJar;
             d=driver;h=game;font=type;lens=d.View.GetComponent<Camera>();
+            h.FoeKnockedBack+=ShatterJar;
+            if(fx==null)fx=new HighwayEffects(transform,lens);
+            fx.Bind(game);
+            if(!lens.GetComponent<AudioListener>())lens.gameObject.AddComponent<AudioListener>();
+            if(!sounds)sounds=gameObject.AddComponent<ImpactAudio>();
+            sounds.Bind(game);
+            fragments ??= System.Array.ConvertAll(Breakables,b=>new RoadDebris(b));
+            jars ??= System.Array.ConvertAll(KnockbackJars,jar=>new SceneryJar(jar));
+            contacts=0;
             if(panel==null){
                 player=new RoadPose(d.Hero);
+                arms=new ArmsPose(d.Hero);
+                longPole=Instantiate(Drops[1],transform);
+                longPole.name="PlayerPole";
                 hand=Wrist(d.Hero);
                 poses=System.Array.ConvertAll(Men,t=>new RoadPose(t));
                 hands=System.Array.ConvertAll(Men,Wrist);
-                BuildHud();
+                BindCharacterAnimation();
+                BuildHud();BuildBag();
+                BuildSpeechAudio();
             }
+            bag.gameObject.SetActive(false);
             cart=ledger=loose=false;
             message="";expiry=clock;
             Sign.localRotation=Quaternion.Euler(0,19,0);
             foreach(var b in Breakables)b.gameObject.SetActive(true);
-            ResetActors();
+            ResetActors(restoreJars:true);
             Say("武松   赶在天黑前过了这站。");
         }
         public void Leave()
         {
             RenderSettings.fogDensity=.026f;
-            player.Reset();
+            h.FoeKnockedBack-=ShatterJar;
+            fx?.Bind(null);sounds.Bind(null);
+            arms.Reset();player.Reset();
             d.Hero.rotation=Quaternion.identity;
             d.Staff.localRotation=Quaternion.identity;
             if(d.DaoModel)d.DaoModel.localRotation=Quaternion.identity;
             gameObject.SetActive(false);
         }
-        public void ResetActors()
+        public void ResetActors(bool restoreJars=false)
         {
+            StopSpeech();
+            fx?.Clear();
+            foreach(var piece in fragments)piece.Clear();
+            if(restoreJars)foreach(var jar in jars){
+                jar.Debris?.Clear();
+                jar.Prop.gameObject.SetActive(true);
+            }
             last=d.Hero.position=World(h.X,h.Z);
             d.Hero.forward=Vector3.forward;
             cameraAt=last+new Vector3(.65f,2.55f,-4.25f);
             cameraRot=Quaternion.Euler(16,0,0);
             SpawnWave();
+            ResetCharacterAnimation(true);
+        }
+        void ShatterJar(float fromX,float fromZ,float toX,float toZ)
+        {
+            var worldStart=World(fromX,fromZ);
+            var start=new Vector2(worldStart.x,worldStart.z);
+            var travel=new Vector2(toX-fromX,toZ-fromZ);
+            float first=travel.magnitude,nearest=float.PositiveInfinity;
+            var direction=travel/first;
+            var normal=new Vector2(-direction.y,direction.x);
+            SceneryJar best=null;
+            foreach(var jar in jars){
+                if(!jar.Prop.gameObject.activeInHierarchy)continue;
+                var offset=jar.Center-start;
+                float along=Vector2.Dot(offset,direction);
+                if(along<=0)continue;
+                float lateral=Vector2.Dot(offset,normal);
+                float reach=jar.Radius*jar.Radius-lateral*lateral;
+                if(reach<0)continue;
+                // The leading edge can make contact even when the center lies beyond the endpoint.
+                float entry=Mathf.Max(0,along-Mathf.Sqrt(reach)),distance=offset.sqrMagnitude;
+                if(entry>first || (entry==first && distance>=nearest))continue;
+                first=entry;nearest=distance;best=jar;
+            }
+            if(best==null)return;
+            var prop=best.Prop;
+            best.Debris ??= new RoadDebris(prop);
+            best.Debris.Burst(prop,new Vector3(direction.x,0,direction.y));
+            fx.Shatter(prop.position+Vector3.up*.22f);
+            prop.gameObject.SetActive(false);
         }
         public void SpawnWave()
         {
@@ -74,7 +160,10 @@ namespace Xingzhe.Arena
                 int index=i-(3-h.Foes.Count);
                 bool show=index>=0;
                 Men[i].gameObject.SetActive(show);Weapons[i].gameObject.SetActive(show);
-                if(show)Men[i].position=World(h.Foes[index].X,h.Foes[index].Z);
+                if(show){
+                    Men[i].position=World(h.Foes[index].X,h.Foes[index].Z);
+                    opponentAnimation?[i]?.ResetMotion();
+                }
             }
             for(int i=0;i<2;i++)Gates[i].gameObject.SetActive(h.Journey.Posts<=i);
         }
@@ -121,13 +210,6 @@ namespace Xingzhe.Arena
             var outline=t.gameObject.AddComponent<Outline>();outline.effectColor=new Color(.07f,.03f,.01f,.95f);
             outline.effectDistance=new Vector2(1.3f,-1.3f);return t;
         }
-        RectTransform Bar(float y,Color tint)
-        {
-            var bg=Box("底",new Vector2(.15f,y),new Vector2(244,10));
-            bg.gameObject.AddComponent<Image>().color=new Color(.08f,.055f,.04f,.84f);
-            var line=Box("值",new Vector2(0,.5f),new Vector2(244,6),bg);
-            line.pivot=new Vector2(0,.5f);line.gameObject.AddComponent<Image>().color=tint;return line;
-        }
         void BuildHud()
         {
             var canvas=new GameObject("官道",typeof(RectTransform)).AddComponent<Canvas>();
@@ -135,29 +217,26 @@ namespace Xingzhe.Arena
             canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=lens;canvas.planeDistance=lens.nearClipPlane+.14f;
             var scale=canvas.gameObject.AddComponent<CanvasScaler>();scale.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scale.referenceResolution=new Vector2(1280,720);
-            Box("行囊",new Vector2(.15f,.915f),new Vector2(313,71)).gameObject.AddComponent<Image>().color=new Color(.08f,.056f,.042f,.55f);
+            scale.screenMatchMode=CanvasScaler.ScreenMatchMode.Expand;
+            BuildVitals();
             Box("键位",new Vector2(.5f,.058f),new Vector2(758,34)).gameObject.AddComponent<Image>().color=new Color(.08f,.056f,.042f,.68f);
-            status=Label(.15f,.94f,17,366);
-            health=Bar(.905f,new Color(.84f,.205f,.115f));energy=Bar(.884f,new Color(.86f,.67f,.29f));
             title=Label(.52f,.924f,23,560);feedback=Label(.5f,.305f,23);
+            speech=Label(.5f,.218f,23,660);
+            speech.color=new Color(1f,.84f,.51f);
             tip=Label(.5f,.139f,22);keys=Label(.5f,.058f,16,1210);
-            badges=new[]{Label(0,0,17,240),Label(0,0,17,240),Label(0,0,17,240)};
         }
         void RefreshHud()
         {
             var j=h.Journey;
-            string kit=j.Staff?"长棍":j.Blade?(j.Saber?"雁翎刀":"猎刀"):"拳脚";
-            status.text=$"武松    Lv.{j.Level}    {kit}    {h.Hp} / {j.MaxHp}    阅历 {j.Xp}";
-            health.localScale=new Vector3((float)h.Hp/j.MaxHp,1,1);
-            energy.localScale=new Vector3(h.Energy*.01f,1,1);
             title.text=h.Active?(j.Posts==0?"官道  ·  击退拦路人":h.Wave<2?"驿院  ·  击退守卫":h.Foes[0].Hp>0?"驿院  ·  击败头目与随从":"驿院  ·  清掉余贼"):
                 j.Posts==0?"官道  ·  查探翻车处":j.Posts==1?"前往驿院  ·  左侧驿站可查账":"沿官道出站  ·  赴东京";
             if(h.Active)title.text+=$"    {h.Wave+1} / {h.Waves}";
             int spot=Spot();
             tip.text=spot>=0?"E / A    "+prompts[spot]+(clock<expiry?"\n"+message:""):clock<expiry?message:
-                h.Active?"见红字防守，金字时格挡可反击":j.Posts==1&&h.Z<25?"前方路中有雁翎刀，可直接赶路":"";
-            feedback.text=SaveWarning?"保存失败":h.Flash>0?h.Feedback:"";
-            keys.text="WASD  移动      左键  连击      右键 / F  格挡      空格  闪避      C  换武器      E  互动";
+                h.Active?"见红字防守，金字时格挡可反击":j.Points>0?"按 B 打开行囊，可强化武器":j.Posts==1&&h.Z<25?"前方路中有雁翎刀，可直接赶路":"";
+            RefreshSpeech();
+            feedback.text=SaveWarning?"保存失败":h.Flash>0?h.Feedback:h.Swing>0?h.Move.Name:"";
+            keys.text="左键 连击    右键 格挡    空格 闪避    Q 锁定    Tab 换目标    C 换武器    B 行囊    E 互动";
             if(h.Hp<=0||j.Finished){
                 title.text=j.Finished?"官道已通  ·  赴京途中":"负伤倒地";
                 tip.text=j.Finished?"Enter  重练（不存档）      E  整备":"Enter  从检查点再战      E  整备";
@@ -167,12 +246,13 @@ namespace Xingzhe.Arena
         void LateUpdate()
         {
             if(h==null)return;
-            if(h.Freeze==0)clock+=Time.deltaTime;
+            if(!BagOpen && h.Freeze==0)clock+=Time.deltaTime;
             if(h.Z>64)RenderSettings.fogDensity=Mathf.Lerp(.026f,.074f,Mathf.InverseLerp(64,79,h.Z));
             else RenderSettings.fogDensity=.026f;
             var hero=d.Hero;
             var j=h.Journey;
             bool moving=Vector3.Distance(last,hero.position)>.001f;
+            bool gait=heroAnimation.ContinueGait(moving,Time.deltaTime);
             if(last.z<8 && h.Z>=8)Say("梆子响了一声。林子里也响了一声。");
             if(last.z<16 && h.Z>=16 && j.Posts==0)Say("刀客   过路钱，三十文。");
             if(last.z<54 && h.Z>=54 && j.Posts==1)Say("头目   一个人，你们也收不来？");
@@ -182,51 +262,63 @@ namespace Xingzhe.Arena
                 h.Swing>0?(h.Riposte?RoadMove.Counter:h.Combo==1?RoadMove.Jab:h.Combo==2?RoadMove.Cross:RoadMove.Hook):
                 h.Blocking?RoadMove.Guard:RoadMove.Ready;
             float f=move==RoadMove.Hurt?19-h.Hurt:move==RoadMove.Dodge?(17-h.Evade)*1.5f:
-                h.Swing>0?(28-h.Swing)*(h.Combo==3?.9f:.69f):8;
-            if(move!=RoadMove.Ready || (h.Active&&!moving))player.Sample(move,f,clock);
+                h.Swing>0?h.Phase*(h.Riposte?7f:h.Combo==3?10f:h.Combo==2?8f:7f)/h.Move.Impact:8;
+            if(move!=RoadMove.Ready || (h.Active&&!gait))player.Sample(move,f,clock);
             else player.RestoreWrists();
             Sabre.gameObject.SetActive(j.Blade&&j.Saber);
             if(d.DaoModel)d.DaoModel.gameObject.SetActive(j.Blade&&!j.Saber);
-            Transform tool=j.Staff?d.Staff:j.Saber?Sabre:d.DaoModel;
-            if(tool && (j.Blade||j.Staff))tool.SetPositionAndRotation(hand.position,hero.rotation*Quaternion.Euler(h.Swing>0?88:38,0,0));
+            longPole.gameObject.SetActive(j.Staff);
+            d.Staff.gameObject.SetActive(false);
+            Transform tool=j.Staff?longPole:j.Saber?Sabre:d.DaoModel;
+            if(tool && (j.Blade||j.Staff)){
+                if(move==RoadMove.Dodge||move==RoadMove.Hurt)
+                    tool.SetPositionAndRotation(hand.position,hero.rotation*Quaternion.Euler(34,0,0));
+                else {
+                    int id=(j.Staff?4:0)+(h.Blocking||h.Swing>0&&h.Riposte?3:h.Swing>0?h.Combo-1:0);
+                    float frame=h.Swing>0?h.Phase:h.Blocking?Mathf.Min(ArmsPose.Get(id).hit,h.GuardAge):0;
+                    arms.Play(id,frame,tool,(move==RoadMove.Ready?gait:moving)&&h.Swing==0);
+                }
+            }
+            SampleHeroEnvironment(move);
             if(d.BracerModel)d.BracerModel.position=Vector3.Lerp(hand.position,hand.parent.position,.34f);
-            if(h.Hp>0 && h.Swing>=15 && h.Swing<=19)foreach(var obj in Breakables)
-                if(obj.gameObject.activeSelf && Vector3.Distance(hero.position,obj.position)<j.Reach+.3f){
+            bool impact=h.Contacts!=contacts;contacts=h.Contacts;
+            for(int k=0;k<Breakables.Length;k++){
+                var obj=Breakables[k];
+                fragments[k].Step(Time.deltaTime);
+                var delta=obj.position-hero.position;
+                if(h.Hp>0 && impact && obj.gameObject.activeSelf &&
+                   delta.magnitude<j.Reach+.3f && Vector3.Dot(hero.forward,delta.normalized)>h.Move.Cone){
+                    fragments[k].Burst(obj,hero.forward);
+                    fx.Shatter(obj.position+Vector3.up*.22f);
                     obj.gameObject.SetActive(false);h.Hp=Mathf.Min(j.MaxHp,h.Hp+18);Say("找到干粮   恢复气血");
                 }
+            }
+            foreach(var jar in jars)jar.Debris?.Step(Time.deltaTime);
             for(int i=0;i<2;i++){
                 Drops[i].gameObject.SetActive(j.Available(i));
                 Drops[i].localRotation=Quaternion.Euler(0,clock*65,65);
             }
             float blend=1-Mathf.Exp(-9*Time.deltaTime);
-            cameraAt=Vector3.Lerp(cameraAt,hero.position+(h.Active?new Vector3(.25f,4.7f,-6.1f):new Vector3(.65f,2.55f,-4.25f)),blend);
-            cameraRot=Quaternion.Slerp(cameraRot,Quaternion.Euler(h.Active?31:16,0,0),blend);
-            d.View.SetPositionAndRotation(cameraAt,cameraRot);
+            Track(hero,blend);
             for(int i=0;i<3;i++){
                 int index=i-(3-h.Foes.Count);
                 if(index<0||h.Foes[index].Hp==0){
-                    Men[i].gameObject.SetActive(false);Weapons[i].gameObject.SetActive(false);badges[i].text="";continue;
+                    Men[i].gameObject.SetActive(false);Weapons[i].gameObject.SetActive(false);continue;
                 }
                 var foe=h.Foes[index];var man=Men[i];
                 var next=World(foe.X,foe.Z);
-                bool walking=Vector3.Distance(next,man.position)>.001f;
+                bool walking=opponentAnimation[i].ContinueGait(Vector3.Distance(next,man.position)>.001f,Time.deltaTime);
                 man.position=next;
                 if((hero.position-next).sqrMagnitude>.001f)man.forward=hero.position-next;
-                bool striking=foe.Tell>0||foe.Strike>0;
-                if(striking || foe.Stun>0 || !walking){
-                    float frame=foe.Tell>0?24*(1-(float)foe.Tell/foe.Windup):36-foe.Strike;
-                    poses[i].Sample(foe.Stun>0?RoadMove.Hurt:striking?RoadMove.Windup:RoadMove.Ready,foe.Stun>0?5:frame,clock+i);
-                }
-                else poses[i].RestoreWrists();
-                Weapons[i].SetPositionAndRotation(hands[i].position,man.rotation*Quaternion.Euler(foe.Strike>0?93:foe.Tell>0?-24:32,0,0));
-                var v=lens.WorldToViewportPoint(next+Vector3.up*2.16f);
-                var rect=badges[i].rectTransform;
-                rect.anchorMax=rect.anchorMin=new Vector2(Mathf.Clamp(v.x,.09f,.91f),Mathf.Clamp(v.y,.22f,.82f));
-                string name=foe.Kind==2?(foe.Furious?"头目 · 狂怒":"头目"):foe.Kind==1?"棍手":"刀客";
-                badges[i].text=h.Active?$"{name}   {foe.Hp}"+(foe.Tell>0?(foe.Tell<=12?"  格！":"  蓄势"):""):"";
-                badges[i].color=foe.Tell>0?(foe.Tell<=12?Color.yellow:new Color(1,.32f,.21f)):Color.white;
+                poses[i].SampleFoe(foe,walking,clock+i);
+                SampleFoeEnvironment(i,foe);
+                fx.Opponent(i,foe,man,Weapons[i],hands[i]);
             }
-            RefreshHud();
+            fx.ResolveGuard(j.Staff||j.Blade?tool:null,Weapons);
+            fx.Frame(hero,Time.deltaTime);
+            footfalls.Advance(animationSeconds);
+            RefreshHud();DrawVitals();
+            if(BagOpen){tip.text=feedback.text="";}
         }
     }
 }

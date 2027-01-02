@@ -175,6 +175,8 @@ namespace Xingzhe.Editor
             street.localRotation=Quaternion.identity;
             street.localScale=new Vector3(-1,1,1);
             Dress(street);
+            PaveStreet(street);
+            ShadeFeet(driver.Hero.GetComponent<Xingzhe.Arena.WuSongStride>());
             Inscription("陽 谷 縣",0,3.76f,2.89f,.54f);
             Inscription("獅 子 樓",0,2.67f,81.57f,.52f);
             for(int j=0;j<4;j++)
@@ -213,7 +215,7 @@ namespace Xingzhe.Editor
             driver.Brother=new GameObject("武大").transform;
             driver.Brother.SetParent(town,false);
             driver.Brother.localPosition=new Vector3(1.55f,0,58);
-            Citizen(driver.Brother,pine,1.42f);
+            BuildBaker(driver.Brother);
             driver.Yoke=new GameObject("炊饼担").transform;
             driver.Yoke.SetParent(driver.Brother,false);
             driver.Yoke.localPosition=new Vector3(0,1,-.28f);
@@ -244,7 +246,11 @@ namespace Xingzhe.Editor
                     Block("筷",i==2?gold:ink,27.87f+i*.44f+j*.05f,.82f,2.5f,.022f,.025f,.29f);
             }
             Person("潘金莲",32.35f,6,lime);
-            Person("武大郎",28.35f,4.65f,pine,1.38f);
+            var homeBaker=new GameObject("武大郎").transform;
+            homeBaker.SetParent(town,false);
+            homeBaker.localPosition=new Vector3(28.35f,0,4.65f);
+            homeBaker.localRotation=Quaternion.Euler(0,115,0);
+            BuildBaker(homeBaker);
             driver.Bowls=new Transform[3];
             for(int i=0;i<3;i++)
                 driver.Bowls[i]=Asset("Bowl"+i,town,new Vector3(29.55f+i*.45f,1,6.65f))
