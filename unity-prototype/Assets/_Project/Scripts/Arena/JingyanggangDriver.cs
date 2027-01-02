@@ -49,7 +49,8 @@ namespace Xingzhe.Arena
 
         private void OnDestroy()
         {
-            if (font != null) Destroy(font);
+            CleanupIndoorCutscenes();
+            if (font != null) DiscardOverlay(font);
         }
 
         private void Say(string line)
@@ -63,6 +64,7 @@ namespace Xingzhe.Arena
             running=false;
             Vector3 move = Vector3.zero;
             bool use = false, more = false, retry = false;
+            bool useHeld = false, skipHeld = false;
 #if ENABLE_INPUT_SYSTEM
             var k = Keyboard.current;
             if (k != null)
@@ -74,6 +76,8 @@ namespace Xingzhe.Arena
                 more = k.cKey.wasPressedThisFrame;
                 retry = k.enterKey.wasPressedThisFrame;
                 dodge |= k.spaceKey.wasPressedThisFrame;
+                useHeld |= k.eKey.isPressed;
+                skipHeld |= k.enterKey.isPressed;
             }
             attack |= Mouse.current?.leftButton.wasPressedThisFrame == true;
             var pad = Gamepad.current;
@@ -87,6 +91,8 @@ namespace Xingzhe.Arena
                 retry |= pad.startButton.wasPressedThisFrame;
                 attack |= pad.buttonWest.wasPressedThisFrame;
                 dodge |= pad.buttonEast.wasPressedThisFrame;
+                useHeld |= pad.buttonSouth.isPressed;
+                skipHeld |= pad.startButton.isPressed;
             }
 #elif ENABLE_LEGACY_INPUT_MANAGER
             move.x = (Input.GetKey(KeyCode.D) ? 1 : 0) - (Input.GetKey(KeyCode.A) ? 1 : 0);
@@ -97,19 +103,33 @@ namespace Xingzhe.Arena
             retry = Input.GetKeyDown(KeyCode.Return);
             dodge |= Input.GetKeyDown(KeyCode.Space);
             attack |= Input.GetMouseButtonDown(0);
+            useHeld = Input.GetKey(KeyCode.E);
+            skipHeld = Input.GetKey(KeyCode.Return);
 #endif
+            FilterDebouncedInputs(ref use, ref retry, useHeld, skipHeld);
             if (move.sqrMagnitude > 1) move = move.normalized;
             captionTime -= Time.deltaTime;
             if(reunion.Playing)
             {
                 TickReunion(Time.deltaTime,retry);
+                if(retry) ArmInputDebounce(true);
+                return;
+            }
+            if(chopsticks.Playing)
+            {
+                TickChopsticks(Time.deltaTime,retry);
+                return;
+            }
+            if(leaveDoor.Playing)
+            {
+                TickLeaveDoor(Time.deltaTime,retry);
                 return;
             }
             if (road != Road.Off || (journey.TigerClear && retry && run.Stage == ChapterStage.Forest))
             {
                 if (road == Road.Off) { firstTiger=false; OpenRoad(); }
                 else UpdateRoad(move,use,more,retry);
-                if(reunion.Playing || transfer==Transfer.Lift) return;
+                if(reunion.Playing || transfer==Transfer.Lift || IndoorCutscenePlaying) return;
                 if (road != Road.Duel) attack = dodge = false;
                 Follow();
                 return;
@@ -302,7 +322,7 @@ namespace Xingzhe.Arena
 
         private void OnGUI()
         {
-            if(reunion.Playing || transfer==Transfer.Lift) return;
+            if(reunion.Playing || transfer==Transfer.Lift || IndoorCutscenePlaying) return;
             string prompt=road==Road.Off ? Prompt() : RoadPrompt();
             if(road==Road.Off && journey.TigerClear && run.Stage==ChapterStage.Forest)
                 prompt+="    Enter / Start 继续阳谷县";

@@ -237,20 +237,38 @@ namespace Xingzhe.Editor
             Block("灶墙",lime,30,1.8f,8,7,3.6f,.2f);
             foreach(int side in new[]{-1,1})
                 Block("堂屋侧墙",brick,30+side*3.5f,1.8f,4,.2f,3.6f,8);
+            Block("堂屋门槛",timber,30,.06f,.6f,2.4f,.12f,.12f);
+            driver.WindowPaper=Part(town,"窗纸",new Color(.93f,.91f,.84f),26.63f,1.62f,3,.03f,.88f,1.16f);
+            for(int i=-2;i<=2;i++)
+                Block("堂屋窗棂",timber,26.65f,1.62f,3+i*.26f,.04f,.9f,.04f);
             Block("后灶",ink,30,.5f,7,4,1,1.2f);
-            Block("方桌",timber,28.3f,.4f,3,1.6f,.8f,1.6f);
-            for(int i=0;i<3;i++)
+            driver.Table=new GameObject("方桌").transform;
+            driver.Table.SetParent(town,false);
+            driver.Table.localPosition=new Vector3(28.3f,0,3);
+            Part(driver.Table,"桌身",timber,0,.4f,0,1.6f,.8f,1.6f);
+            Part(driver.Table,"菜盘",lime,0,.815f,.06f,.3f,.015f,.3f,PrimitiveType.Cylinder);
+            TableShotT1.EnsureAnchor(driver.Table);
+            Part(driver.Table,"矮凳",brick,-1.02f,.23f,-.04f,.48f,.46f,.56f);
+            Part(driver.Table,"矮凳",brick,.02f,.23f,1.04f,.56f,.46f,.48f);
+            Part(driver.Table,"矮凳",brick,1.02f,.23f,-.04f,.48f,.46f,.56f);
+            for(int j=0;j<2;j++)
             {
-                Block("矮凳",brick,27.55f+i*.75f,.23f,1.76f,.56f,.46f,.48f);
-                for(int j=0;j<2;j++)
-                    Block("筷",i==2?gold:ink,27.87f+i*.44f+j*.05f,.82f,2.5f,.022f,.025f,.29f);
+                Part(driver.Table,"筷",ink,-.46f,.82f,-.24f+j*.05f,.29f,.025f,.022f);
+                Part(driver.Table,"筷",ink,-.18f+j*.05f,.82f,.44f,.022f,.025f,.29f);
             }
+            driver.NewChopsticks=new GameObject("新削筷子").transform;
+            driver.NewChopsticks.SetParent(driver.Table,false);
+            for(int j=0;j<2;j++)
+                Part(driver.NewChopsticks,"筷",gold,.46f,.82f,.18f+j*.05f,.29f,.025f,.022f);
+            driver.NewChopsticks.gameObject.SetActive(false);
             Person("潘金莲",32.35f,6,lime);
+            driver.SisterInLaw=town.Find("潘金莲");
             var homeBaker=new GameObject("武大郎").transform;
             homeBaker.SetParent(town,false);
             homeBaker.localPosition=new Vector3(28.35f,0,4.65f);
             homeBaker.localRotation=Quaternion.Euler(0,115,0);
             BuildBaker(homeBaker);
+            driver.HomeBrother=homeBaker;
             driver.Bowls=new Transform[3];
             for(int i=0;i<3;i++)
                 driver.Bowls[i]=Asset("Bowl"+i,town,new Vector3(29.55f+i*.45f,1,6.65f))
