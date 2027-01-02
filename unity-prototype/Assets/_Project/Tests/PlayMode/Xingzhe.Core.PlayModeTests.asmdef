@@ -1,0 +1,7 @@
+{
+  "name": "Xingzhe.Core.PlayModeTests",
+  "rootNamespace": "Xingzhe.Tests.PlayMode",
+  "references": ["Xingzhe.Core"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

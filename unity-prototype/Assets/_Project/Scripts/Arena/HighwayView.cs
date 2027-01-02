@@ -103,6 +103,7 @@ namespace Xingzhe.Arena
             RenderSettings.fogDensity=.026f;
             h.FoeKnockedBack-=ShatterJar;
             fx?.Bind(null);sounds.Bind(null);
+            heroVitals?.Reset();
             arms.Reset();player.Reset();
             d.Hero.rotation=Quaternion.identity;
             d.Staff.localRotation=Quaternion.identity;
@@ -279,7 +280,7 @@ namespace Xingzhe.Arena
                     arms.Play(id,frame,tool,(move==RoadMove.Ready?gait:moving)&&h.Swing==0);
                 }
             }
-            SampleHeroEnvironment(move);
+            SampleHeroEnvironment(move,gait);
             if(d.BracerModel)d.BracerModel.position=Vector3.Lerp(hand.position,hand.parent.position,.34f);
             bool impact=h.Contacts!=contacts;contacts=h.Contacts;
             for(int k=0;k<Breakables.Length;k++){
