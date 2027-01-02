@@ -604,7 +604,10 @@ namespace Xingzhe.Arena
             }
 
             if (_globalVolume != null)
+            {
+                _globalVolume.enabled = true;
                 _globalVolume.weight = 1f;
+            }
 
             if (_tonemapping != null)
                 _tonemapping.mode.Override(s.UseAcesTonemapping ? TonemappingMode.ACES : TonemappingMode.Neutral);

@@ -87,12 +87,12 @@ namespace Xingzhe.Arena
             PostExposure = 0.22f,
             Contrast = 11f,
             Saturation = 7f,
-            ColorFilter = new Color(1.00f, 0.98f, 0.94f),
-            ColorTemperature = 12f,
-            ColorTint = 2f,
-            SplitShadowTint = new Color(0.36f, 0.42f, 0.50f),
-            SplitHighlightTint = new Color(1.00f, 0.88f, 0.69f),
-            SplitBalance = 8f,
+            ColorFilter = new Color(1.00f, 0.99f, 0.96f),
+            ColorTemperature = 8f,
+            ColorTint = 1f,
+            SplitShadowTint = new Color(0.47f, 0.50f, 0.54f),
+            SplitHighlightTint = new Color(0.54f, 0.51f, 0.47f),
+            SplitBalance = 4f,
             BloomThreshold = 0.92f,
             BloomIntensity = 0.28f,
             BloomTint = new Color(1.00f, 0.84f, 0.62f),
@@ -120,15 +120,15 @@ namespace Xingzhe.Arena
             IndoorHearthLightMultiplier = 0.15f,
             BreezeStrength = 0.48f,
             UseAcesTonemapping = true,
-            PostExposure = 0.24f,
-            Contrast = 13f,
-            Saturation = 9f,
-            ColorFilter = new Color(1.00f, 0.97f, 0.92f),
-            ColorTemperature = 18f,
-            ColorTint = 3f,
-            SplitShadowTint = new Color(0.34f, 0.41f, 0.51f),
-            SplitHighlightTint = new Color(1.00f, 0.84f, 0.60f),
-            SplitBalance = 12f,
+            PostExposure = 0.20f,
+            Contrast = 9f,
+            Saturation = 6f,
+            ColorFilter = new Color(1.00f, 0.98f, 0.95f),
+            ColorTemperature = 10f,
+            ColorTint = 2f,
+            SplitShadowTint = new Color(0.47f, 0.50f, 0.54f),
+            SplitHighlightTint = new Color(0.55f, 0.51f, 0.46f),
+            SplitBalance = 6f,
             BloomThreshold = 0.90f,
             BloomIntensity = 0.34f,
             BloomTint = new Color(1.00f, 0.80f, 0.55f),
@@ -162,9 +162,9 @@ namespace Xingzhe.Arena
             ColorFilter = new Color(0.98f, 0.99f, 1.00f),
             ColorTemperature = -4f,
             ColorTint = 1f,
-            SplitShadowTint = new Color(0.36f, 0.44f, 0.54f),
-            SplitHighlightTint = new Color(0.98f, 0.93f, 0.82f),
-            SplitBalance = 2f,
+            SplitShadowTint = new Color(0.47f, 0.51f, 0.55f),
+            SplitHighlightTint = new Color(0.52f, 0.51f, 0.49f),
+            SplitBalance = 0f,
             BloomThreshold = 0.92f,
             BloomIntensity = 0.25f,
             BloomTint = new Color(0.95f, 0.92f, 0.85f),
@@ -829,6 +829,11 @@ namespace Xingzhe.Arena
         {
             if (useAces.HasValue) _useAcesTonemapping = useAces.Value;
             EnsureUrpVolume();
+            if (focusPosition.x < 65f || focusPosition.x > 180f)
+            {
+                DeactivateYangguOverrides();
+                return _currentMood;
+            }
             _currentMood = YangguAtmosphereEvaluator.Evaluate(focusPosition, streetStep, inMarketRoad, _useAcesTonemapping);
             _initialized = true;
             ApplySampleToScene(_currentMood);
@@ -840,7 +845,10 @@ namespace Xingzhe.Arena
             _initialized = false;
             SetOutdoorSignageVisible(true);
             if (_yangguVolume != null)
+            {
                 _yangguVolume.weight = 0f;
+                _yangguVolume.enabled = false;
+            }
             if (_microDynamics != null)
                 _microDynamics.SetEnvironmentState(false, 0.25f, 0f, 0f, 0f, 0f);
         }
@@ -854,7 +862,10 @@ namespace Xingzhe.Arena
             SetOutdoorSignageVisible(outdoor);
 
             if (_yangguVolume != null)
+            {
+                _yangguVolume.enabled = true;
                 _yangguVolume.weight = 1f;
+            }
 
             if (_tonemapping != null)
                 _tonemapping.mode.Override(_useAcesTonemapping ? TonemappingMode.ACES : TonemappingMode.Neutral);
@@ -967,7 +978,10 @@ namespace Xingzhe.Arena
             }
 
             if (_yangguVolume != null)
+            {
+                _yangguVolume.enabled = true;
                 _yangguVolume.weight = 1f;
+            }
 
             if (_tonemapping != null)
                 _tonemapping.mode.Override(s.UseAcesTonemapping ? TonemappingMode.ACES : TonemappingMode.Neutral);

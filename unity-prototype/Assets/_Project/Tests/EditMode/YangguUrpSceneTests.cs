@@ -235,6 +235,125 @@ namespace Xingzhe.Tests.EditMode
             AssertSegmentUnobstructed(civicEnhancement, new Vector3(100f, 1.55f, 48f), new Vector3(100f, 1.45f, 72f), "Zishi Street reunion & basket walk corridor");
         }
 
+        [Test]
+        public void StreetFbxAndCharacters_PreserveOriginalColorsAndClothTexturesAcrossEntryPoints()
+        {
+            JingyanggangDriver driver = JingyanggangSceneBuilder.BuildSceneForVerification();
+            Transform town = FindChildByName(driver.transform.root, "阳谷县 · 南街至武家")
+                             ?? GameObject.Find("阳谷县 · 南街至武家")?.transform;
+            Assert.IsNotNull(town);
+
+            // 1. Street.fbx Market preserves crimson lanterns (+ warm emission), autumn red/amber trees & teal shop awnings
+            Transform street = FindChildByName(town, "紫石街");
+            Assert.IsNotNull(street);
+            Renderer market = street.Find("Market")?.GetComponent<Renderer>();
+            Assert.IsNotNull(market);
+
+            bool foundRedLantern = false;
+            bool foundAutumnTree = false;
+            bool foundTealAwning = false;
+            foreach (var mat in market.sharedMaterials)
+            {
+                Assert.IsNotNull(mat);
+                Color col = mat.GetColor("_BaseColor");
+                if (mat.name.IndexOf("D44322", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    foundRedLantern = true;
+                    Assert.Greater(col.r, col.g * 4f, "Street.fbx lantern material must preserve crimson red _BaseColor.");
+                    Assert.Greater(col.r, col.b * 8f);
+                    Assert.IsTrue(mat.IsKeywordEnabled("_EMISSION"), "Street.fbx crimson lantern should carry warm emission.");
+                }
+                else if (mat.name.IndexOf("BE6229", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         mat.name.IndexOf("CD8526", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    foundAutumnTree = true;
+                    Assert.Greater(col.r, col.b * 5f, "Street.fbx autumn foliage must preserve warm red/ochre-orange _BaseColor.");
+                }
+                else if (mat.name.IndexOf("24615E", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    foundTealAwning = true;
+                    Assert.Greater(col.g, col.r * 3f, "Street.fbx teal awning must preserve cyan-green _BaseColor.");
+                }
+            }
+            Assert.IsTrue(foundRedLantern, "Must preserve D44322 crimson lantern slot in Street.fbx Market.");
+            Assert.IsTrue(foundAutumnTree, "Must preserve autumn tree slots in Street.fbx Market.");
+            Assert.IsTrue(foundTealAwning, "Must preserve 24615E teal awning slot in Street.fbx Market.");
+
+            // 2. Wu Song & Wu Da (street Brother + indoor HomeBrother) retain Cloth/*_BaseColor textures after BindJourneyForTest
+            var streetJourney = YangguJourney.Load("1|51");
+            streetJourney.AdvanceStreet(Street.Entry);
+            streetJourney.AdvanceStreet(Street.Crowd);
+            driver.BindJourneyForTest(streetJourney, preview: true);
+
+            AssertHasCharacterClothTextures(driver.Hero, "WuSong Hero");
+            AssertHasCharacterClothTextures(driver.Brother, "WuDa Street Brother");
+            AssertHasCharacterClothTextures(driver.HomeBrother, "WuDa Indoor HomeBrother");
+        }
+
+        [Test]
+        public void CrossZoneIsolation_JingyanggangTigerFight_IsUnpollutedByYangguWarmLightingAndVolume()
+        {
+            JingyanggangDriver driver = JingyanggangSceneBuilder.BuildSceneForVerification();
+            var yangguAtmos = driver.GetComponent<YangguUrpAtmosphere>();
+            var jingyangAtmos = driver.GetComponent<JingyanggangUrpAtmosphere>();
+            Assert.IsNotNull(yangguAtmos);
+            Assert.IsNotNull(jingyangAtmos);
+
+            // Step 1: Enter warm Yanggu Wu House Dinner (x = 130, road = Market) so warm Yanggu Volume & stove lights are active.
+            var dinnerState = YangguJourney.Load("1|51");
+            while (dinnerState.StreetStep < Street.Dinner)
+                dinnerState.AdvanceStreet(dinnerState.StreetStep);
+            driver.BindJourneyForTest(dinnerState, preview: true);
+            yangguAtmos.ApplyImmediate(new Vector3(130f, 0f, 3.5f), Street.Dinner, inMarketRoad: true, useAces: true);
+            Assert.IsTrue(yangguAtmos.ActiveVolume.enabled);
+            Assert.AreEqual(1f, yangguAtmos.ActiveVolume.weight, 1e-4f);
+
+            // Step 2: Move Hero & Camera back to Jingyanggang Tiger Fight (x < 65, z = 46, ChapterStage.Fight),
+            // even while driver had previously been in Market preview!
+            driver.TownPreview = false;
+            driver.Hero.position = new Vector3(-0.3f, 0f, 43.2f);
+            driver.View.position = new Vector3(-2.45f, 2.28f, 35.4f);
+            yangguAtmos.RefreshZoneState();
+            JingyangMoodSample expectedMoon = jingyangAtmos.ApplyImmediate(new Vector3(0f, 0f, 46f), ChapterStage.Fight, useAces: true);
+
+            // Assert Yanggu Volume completely yields (weight = 0 and disabled) so Jingyanggang Volume (priority 10) is 100% unpolluted!
+            Assert.AreEqual(0f, yangguAtmos.ActiveVolume.weight, 1e-4f, "Yanggu Volume weight must drop to 0 in Jingyanggang.");
+            Assert.IsFalse(yangguAtmos.ActiveVolume.enabled, "Yanggu Volume must disable when Hero/Camera is at x < 65.");
+            Assert.IsTrue(jingyangAtmos.GlobalVolume.enabled);
+            Assert.AreEqual(1f, jingyangAtmos.GlobalVolume.weight, 1e-4f);
+
+            // Assert directional moon light, Trilight ambient, fog & cold Volume temperature match cold moonlit TigerArena exactly.
+            Light mainSun = jingyangAtmos.MainDirectionalLight;
+            Assert.IsNotNull(mainSun);
+            Assert.Greater(mainSun.color.b, mainSun.color.r, "Tiger arena main light must remain cold silver-blue moonlight.");
+            Assert.AreEqual(expectedMoon.MainLightColor.r, mainSun.color.r, 1e-4f);
+            Assert.AreEqual(expectedMoon.MainLightColor.b, mainSun.color.b, 1e-4f);
+
+            Assert.Greater(RenderSettings.ambientSkyColor.b, RenderSettings.ambientSkyColor.r, "Tiger arena ambient sky must remain cold blue.");
+            Assert.Greater(RenderSettings.ambientGroundColor.b, RenderSettings.ambientGroundColor.r, "Tiger arena ambient ground must remain cold blue.");
+            Assert.Greater(RenderSettings.fogColor.b, RenderSettings.fogColor.r, "Tiger arena fog must remain cold night blue.");
+
+            Assert.IsTrue(jingyangAtmos.ActiveVolumeProfile.TryGet(out WhiteBalance wb));
+            Assert.LessOrEqual(wb.temperature.value, -28f, "Tiger arena WhiteBalance must stay at cold -30 moonlit temperature.");
+        }
+
+        private static void AssertHasCharacterClothTextures(Transform actorRoot, string label)
+        {
+            Assert.IsNotNull(actorRoot, label + " root is null.");
+            int texturedCount = 0;
+            foreach (var r in actorRoot.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null) continue;
+                    Texture tex = m.HasProperty("_BaseMap") ? m.GetTexture("_BaseMap") : m.mainTexture;
+                    if (tex != null && tex.name.IndexOf("BaseColor", StringComparison.OrdinalIgnoreCase) >= 0)
+                        texturedCount++;
+                }
+            }
+            Assert.GreaterOrEqual(texturedCount, 4, label + " must preserve Cloth/*_BaseColor textures on URP Lit materials.");
+        }
+
         private static void AssertSegmentUnobstructed(Transform root, Vector3 from, Vector3 to, string label)
         {
             foreach (var mr in root.GetComponentsInChildren<MeshRenderer>(true))

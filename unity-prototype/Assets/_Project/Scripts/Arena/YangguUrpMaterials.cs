@@ -246,8 +246,8 @@ namespace Xingzhe.Arena
                     break;
 
                 case YangguSurfaceKind.RoadShoulderSilt:
-                    ConfigurePbr(mat, new Color(0.63f, 0.54f, 0.43f), siltTex, _procEarthNormal,
-                        smoothness: 0.09f, metallic: 0f, bumpScale: 0.84f, tiling: new Vector2(2.6f, 4.2f));
+                    ConfigurePbr(mat, new Color(0.50f, 0.48f, 0.45f), siltTex, _procEarthNormal,
+                        smoothness: 0.07f, metallic: 0f, bumpScale: 0.82f, tiling: new Vector2(2.4f, 16.0f));
                     break;
 
                 case YangguSurfaceKind.ShopBannerIndigo:
@@ -366,7 +366,7 @@ namespace Xingzhe.Arena
                 new Color(0.90f, 0.87f, 0.81f),
                 new Color(0.75f, 0.77f, 0.78f),
                 new Color(0.67f, 0.70f, 0.71f),
-                new Color(0.70f, 0.61f, 0.49f) // Slot 5: roadbed mortar & shoulder silt
+                new Color(0.53f, 0.50f, 0.46f) // Slot 5: natural low-saturation compacted silt roadbed
             };
             float[] slabSmoothness = { 0.27f, 0.31f, 0.22f, 0.25f, 0.20f, 0.09f };
 
@@ -409,6 +409,7 @@ namespace Xingzhe.Arena
             {
                 if (r == null || r.GetComponent<TextMesh>() != null) continue;
                 if (r is SkinnedMeshRenderer) continue;
+                if (IsInsideFbxCharacterRig(r.transform, townRoot)) continue;
                 if (IsTexturedFbxCharacterRenderer(r)) continue;
                 if (r.name == "紫石街 · 旧石错缝") continue;
 
@@ -535,67 +536,153 @@ namespace Xingzhe.Arena
             if (src.HasProperty("_BaseColor")) tint = src.GetColor("_BaseColor");
             else if (src.HasProperty("_Color")) tint = src.GetColor("_Color");
 
+            Texture existingTex = null;
+            Vector2 texScale = Vector2.one;
+            Vector2 texOffset = Vector2.zero;
+            if (src.HasProperty("_BaseMap") && src.GetTexture("_BaseMap") != null)
+            {
+                existingTex = src.GetTexture("_BaseMap");
+                texScale = src.GetTextureScale("_BaseMap");
+                texOffset = src.GetTextureOffset("_BaseMap");
+            }
+            else if (src.HasProperty("_MainTex") && src.GetTexture("_MainTex") != null)
+            {
+                existingTex = src.GetTexture("_MainTex");
+                texScale = src.GetTextureScale("_MainTex");
+                texOffset = src.GetTextureOffset("_MainTex");
+            }
+
             string matKey = src.name;
             if (rendererName.StartsWith("Silver", StringComparison.OrdinalIgnoreCase) ||
                 matKey.StartsWith("849CA9", StringComparison.OrdinalIgnoreCase) ||
                 matKey.StartsWith("E2ECEE", StringComparison.OrdinalIgnoreCase))
             {
-                return CreateTintedPbrVariant("Yanggu_Silver_" + matKey, tint, YangguSurfaceKind.TarnishedSilver);
+                return CreatePreservedFbxMaterial("Yanggu_Silver_" + matKey, tint, existingTex, texScale, texOffset,
+                    smoothness: 0.62f, metallic: 0.76f);
             }
 
             if (rendererName.StartsWith("Bowl", StringComparison.OrdinalIgnoreCase) ||
                 matKey.StartsWith("AF9673", StringComparison.OrdinalIgnoreCase))
             {
-                return CreateTintedPbrVariant("Yanggu_Bowl_" + matKey, tint * 1.06f, YangguSurfaceKind.CoarseCeramicBowl);
+                return CreatePreservedFbxMaterial("Yanggu_Bowl_" + matKey, tint, existingTex, texScale, texOffset,
+                    smoothness: 0.48f, metallic: 0.02f);
             }
 
             if (rendererName.StartsWith("Carry", StringComparison.OrdinalIgnoreCase))
             {
-                if (matKey.StartsWith("AC733C", StringComparison.OrdinalIgnoreCase))
-                    return CreateTintedPbrVariant("Yanggu_CarryBamboo_" + matKey, tint * 1.08f, YangguSurfaceKind.WovenBambooSteamer);
-                if (matKey.StartsWith("F7C880", StringComparison.OrdinalIgnoreCase))
-                    return CreateTintedPbrVariant("Yanggu_CarryCake_" + matKey, tint, YangguSurfaceKind.SteamedCakeDough);
-                return CreateTintedPbrVariant("Yanggu_CarryPole_" + matKey, tint * 1.05f, YangguSurfaceKind.AgedElmTimber);
+                float carrySmooth = matKey.StartsWith("F7C880", StringComparison.OrdinalIgnoreCase) ? 0.10f : 0.19f;
+                return CreatePreservedFbxMaterial("Yanggu_Carry_" + matKey, tint, existingTex, texScale, texOffset,
+                    smoothness: carrySmooth, metallic: 0f);
             }
 
-            Color.RGBToHSV(tint, out float h, out float s, out float v);
+            // Preserve 100% of Street.fbx's original per-slot _Color -> _BaseColor and _MainTex -> _BaseMap
+            // (red lanterns, autumn scarlet/amber trees, teal shop awnings, crimson plaques, plaster walls & dark tiles)
+            // without overwriting UV-less submeshes with procedural brick/wood textures or degenerate tangent normal maps.
+            Color emission = default;
+            float smoothness = 0.16f;
+            float metallic = 0f;
 
-            // Dark roof tiles / slate / iron fittings (low value, cool or neutral hue)
-            if (v < 0.34f && (s < 0.38f || (h > 0.50f && h < 0.72f)))
-                return CreateTintedPbrVariant("Yanggu_FbxTile_" + matKey, tint * 1.08f, YangguSurfaceKind.BlueBlackRoofTile);
-
-            // Vermilion / red lanterns / red banners
-            if ((h < 0.055f || h > 0.94f) && s > 0.48f)
+            if (matKey.StartsWith("D44322", StringComparison.OrdinalIgnoreCase))
             {
-                if (v > 0.74f)
-                    return CreateTintedPbrVariant("Yanggu_FbxCrimson_" + matKey, tint, YangguSurfaceKind.ShopBannerCrimson);
-                return CreateTintedPbrVariant("Yanggu_FbxVermilion_" + matKey, tint * 1.05f, YangguSurfaceKind.VermilionLacquer);
+                // Overhead & eave crimson silk lanterns: add subtle warm red lantern glow
+                smoothness = 0.24f;
+                emission = new Color(0.28f, 0.05f, 0.015f);
+            }
+            else if (matKey.StartsWith("FFF1C4", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("FFE5AC", StringComparison.OrdinalIgnoreCase))
+            {
+                // Glowing lantern core / lit window paper in Street.fbx
+                smoothness = 0.22f;
+                emission = new Color(0.42f, 0.28f, 0.10f);
+            }
+            else if (matKey.StartsWith("F7C36C", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("F2C577", StringComparison.OrdinalIgnoreCase))
+            {
+                // Warm gold lantern hoops & sign lettering trim
+                smoothness = 0.34f;
+                metallic = 0.08f;
+                emission = new Color(0.14f, 0.09f, 0.02f);
+            }
+            else if (matKey.StartsWith("242934", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("34424B", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("52616B", StringComparison.OrdinalIgnoreCase))
+            {
+                // Blue-black Song barrel roof tiles
+                smoothness = 0.29f;
+                metallic = 0.04f;
+            }
+            else if (matKey.StartsWith("BE6229", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("CD8526", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("E6A432", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("B4522D", StringComparison.OrdinalIgnoreCase) ||
+                     matKey.StartsWith("9E4822", StringComparison.OrdinalIgnoreCase))
+            {
+                // Northern-Song autumn red & ochre-amber street tree canopies
+                smoothness = 0.12f;
             }
 
-            // Indigo / cyan shop awning cloth
-            if (h >= 0.44f && h <= 0.66f && s > 0.26f)
-                return CreateTintedPbrVariant("Yanggu_FbxIndigo_" + matKey, tint * 1.05f, YangguSurfaceKind.ShopBannerIndigo);
+            return CreatePreservedFbxMaterial("Yanggu_StreetFbx_" + matKey, tint, existingTex, texScale, texOffset,
+                smoothness, metallic, emission);
+        }
 
-            // Bright warm paper / lantern / signage gold
-            if (h >= 0.09f && h <= 0.17f && v > 0.80f && s > 0.22f)
-                return CreateTintedPbrVariant("Yanggu_FbxWarmPaper_" + matKey, tint, YangguSurfaceKind.TranslucentWindowPaper, 0.18f);
+        private Material CreatePreservedFbxMaterial(string matName, Color baseColor, Texture existingTex,
+            Vector2 texScale, Vector2 texOffset, float smoothness, float metallic, Color emission = default)
+        {
+            var mat = new Material(_litShader)
+            {
+                name = matName,
+                enableInstancing = true
+            };
 
-            // Woven bamboo / medium-tan shop stalls & awnings
-            if (h >= 0.06f && h <= 0.14f && s > 0.38f && v >= 0.52f)
-                return CreateTintedPbrVariant("Yanggu_FbxBamboo_" + matKey, tint * 1.04f, YangguSurfaceKind.WovenBambooSteamer);
+            mat.color = baseColor;
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", baseColor);
 
-            // Dark & medium elm timber columns / doors / beams
-            if (h >= 0.03f && h <= 0.13f && s >= 0.26f && v < 0.56f)
-                return CreateTintedPbrVariant("Yanggu_FbxTimber_" + matKey, tint * 1.06f, YangguSurfaceKind.AgedElmTimber);
+            if (existingTex != null)
+            {
+                mat.mainTexture = existingTex;
+                if (mat.HasProperty("_BaseMap"))
+                {
+                    mat.SetTexture("_BaseMap", existingTex);
+                    mat.SetTextureScale("_BaseMap", texScale);
+                    mat.SetTextureOffset("_BaseMap", texOffset);
+                }
+                if (mat.HasProperty("_MainTex"))
+                {
+                    mat.SetTexture("_MainTex", existingTex);
+                    mat.SetTextureScale("_MainTex", texScale);
+                    mat.SetTextureOffset("_MainTex", texOffset);
+                }
+            }
 
-            // Light lime plaster walls vs medium stone/brick masonry
-            if (v >= 0.66f)
-                return CreateTintedPbrVariant("Yanggu_FbxPlaster_" + matKey, tint, YangguSurfaceKind.WhiteLimePlaster);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", metallic);
 
-            if (rendererName == "Ground")
-                return CreateTintedPbrVariant("Yanggu_FbxGround_" + matKey, tint, YangguSurfaceKind.RoadShoulderSilt);
+            if (emission.maxColorComponent > 0.001f && mat.HasProperty("_EmissionColor"))
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emission);
+            }
 
-            return CreateTintedPbrVariant("Yanggu_FbxBrick_" + matKey, tint * 1.04f, YangguSurfaceKind.CityGrayBrick);
+            _upgradedVariants.Add(mat);
+            return mat;
+        }
+
+        private static bool IsInsideFbxCharacterRig(Transform t, Transform stopAt)
+        {
+            Transform cur = t;
+            while (cur != null && cur != stopAt)
+            {
+                if (cur.name == "炊饼担") return false;
+                if (cur.GetComponent<BakerPose>() != null || cur.GetComponent<WuSongStride>() != null)
+                    return true;
+                if (cur.name.StartsWith("WuDa", StringComparison.Ordinal) ||
+                    cur.name.StartsWith("WuSong", StringComparison.Ordinal))
+                    return true;
+                cur = cur.parent;
+            }
+            return false;
         }
 
         private static bool IsTexturedFbxCharacterRenderer(Renderer r)

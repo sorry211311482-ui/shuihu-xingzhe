@@ -26,6 +26,20 @@ namespace Xingzhe.ZishiCase.Editor
                 throw new InvalidOperationException("Failed to load or create JingyanggangURP.asset.");
             QualitySettings.renderPipeline = urpAsset;
 
+            bool prevAsyncShaderCompile = ShaderUtil.allowAsyncCompilation;
+            ShaderUtil.allowAsyncCompilation = false;
+            try
+            {
+                RenderAllVerificationCapturesInternal(outDir);
+            }
+            finally
+            {
+                ShaderUtil.allowAsyncCompilation = prevAsyncShaderCompile;
+            }
+        }
+
+        private static void RenderAllVerificationCapturesInternal(string outDir)
+        {
             // ==================== PART A: MAINLINE YANGGU TOWN, WU HOUSE & JINGYANGGANG REGRESSION ====================
             JingyanggangDriver driver = JingyanggangSceneBuilder.BuildSceneForVerification();
             var yangguAtmos = driver.GetComponent<YangguUrpAtmosphere>();
@@ -36,6 +50,12 @@ namespace Xingzhe.ZishiCase.Editor
 
             if (yangguAtmos == null || yangguDyn == null || jingyangAtmos == null || mainCam == null)
                 throw new InvalidOperationException("Missing URP atmosphere, dynamics, or camera on assembled scene.");
+
+            var jingyangLateUpdate = typeof(JingyanggangUrpAtmosphere).GetMethod(
+                "LateUpdate", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+            // Warm up URP shader variants & color-grading LUT synchronously before first capture so Frame 0 never uses dummy shaders.
+            WarmupCameraShaders(mainCam);
 
             // 1. Zishi Street Market Panorama: staggered bluestone paving, swaying shop banners ("餅/米/茶/鞋/飯/酒"),
             //    hanging red lanterns, Wu Da with bamboo steamer yoke, Lion Tower & distant North City Gate Watchtower silhouette.
@@ -52,6 +72,19 @@ namespace Xingzhe.ZishiCase.Editor
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(stride, null);
                 stride.Pose(0.18f, 0.05f, false);
             }
+            if (driver.Brother != null)
+            {
+                var bakerPose = driver.Brother.GetComponent<BakerPose>();
+                if (bakerPose != null)
+                {
+                    typeof(BakerPose).GetMethod("Start",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(bakerPose, null);
+                    typeof(BakerPose).GetMethod("LateUpdate",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.Invoke(bakerPose, null);
+                }
+            }
+            mainCam.transform.position = new Vector3(100.45f, 2.32f, 47.6f);
+            jingyangLateUpdate?.Invoke(jingyangAtmos, null);
             yangguAtmos.ApplyImmediate(driver.Hero.position, Street.Brother, inMarketRoad: true, useAces: true);
             yangguDyn.StepSimulation(0.8f);
             CaptureAndVerify(mainCam, Path.Combine(outDir, "01_yanggu_zishi_street_panorama.png"),
@@ -92,13 +125,15 @@ namespace Xingzhe.ZishiCase.Editor
                 t1Pose.WorldPosition, t1Pose.WorldRotation);
             mainCam.fieldOfView = prevFov;
 
-            // 5. Cross-Scene Jingyanggang URP Regression Check (x = 0 Moonlit Big Bluestone & Tiger Duel Theater + Dusk Tavern).
+            // 5. Cross-Scene Jingyanggang URP Regression Check (x = 0 Moonlit Big Bluestone & Tiger Duel Theater).
             driver.TownPreview = false;
             driver.Hero.position = new Vector3(-0.3f, 0f, 43.2f);
             driver.Hero.forward = Vector3.forward;
+            if (driver.Staff != null) driver.Staff.gameObject.SetActive(true);
             driver.Tiger.gameObject.SetActive(true);
             driver.Tiger.position = new Vector3(0.25f, 0f, 48.6f);
             driver.Tiger.forward = -Vector3.forward;
+            mainCam.transform.position = new Vector3(-2.45f, 2.28f, 35.4f);
             yangguAtmos.RefreshZoneState();
             jingyangAtmos.ApplyImmediate(new Vector3(0f, 0f, 46f), ChapterStage.Fight, useAces: true);
             if (jingyangDyn != null) jingyangDyn.StepSimulation(0.6f);
@@ -151,6 +186,24 @@ namespace Xingzhe.ZishiCase.Editor
             }
 
             Debug.Log("YANGGU_ZISHI_CAPTURES_ALL_PASS dir=" + outDir);
+        }
+
+        private static void WarmupCameraShaders(Camera camera)
+        {
+            if (camera == null) return;
+            var rt = new RenderTexture(256, 144, 24, RenderTextureFormat.ARGB32);
+            var prev = camera.targetTexture;
+            try
+            {
+                camera.targetTexture = rt;
+                camera.Render();
+            }
+            finally
+            {
+                camera.targetTexture = prev;
+                rt.Release();
+                UnityEngine.Object.DestroyImmediate(rt);
+            }
         }
 
         private static void DriveCasePreview(CasePreview preview, Vector2 goal)
