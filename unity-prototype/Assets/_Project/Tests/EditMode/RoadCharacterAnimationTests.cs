@@ -250,9 +250,12 @@ namespace Xingzhe.Tests.EditMode
             var actor = CreateActor();
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Models/" + model + ".fbx");
             Assert.That(prefab, Is.Not.Null);
+            actor.transform.localScale = new Vector3(1.15f, 1.075f, 1.15f);
             Object.Instantiate(prefab, actor.transform, false);
             var source = actor.GetComponentsInChildren<SkinnedMeshRenderer>().Single(r => r.name == piece);
             var original = source.sharedMesh;
+            string anchorName = piece == "Band tails" ? ":Head" : ":Hips";
+            var anchor = actor.GetComponentsInChildren<Transform>().Last(bone => bone.name.EndsWith(anchorName));
             var animation = actor.AddComponent<RoadCharacterAnimation>();
             InvokeAwake(animation);
             var pose = actor.GetComponentsInChildren<Transform>()
@@ -270,8 +273,10 @@ namespace Xingzhe.Tests.EditMode
                 var neutral = new Mesh();
                 try
                 {
-                    source.BakeMesh(neutral);
+                    source.BakeMesh(neutral, useScale: true);
                     var bent = display.GetComponent<MeshFilter>().sharedMesh.vertices;
+                    Assert.That(bent.Max(vertex => Vector3.Distance(display.TransformPoint(vertex), anchor.position)),
+                        Is.LessThan(.75f), "The loose end stays within the character's world-space bounds.");
                     var offsets = bent.Zip(neutral.vertices, (a, b) => source.transform.TransformVector(a - b).magnitude).ToArray();
                     Assert.That(offsets.Min(), Is.LessThan(.001f), "The sewn edge still follows the current body pose.");
                     return offsets.Max();

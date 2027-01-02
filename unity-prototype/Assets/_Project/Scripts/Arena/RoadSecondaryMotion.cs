@@ -55,7 +55,8 @@ namespace Xingzhe.Arena
                     piece.Mesh = new Mesh { name = source.name + " free end" };
                     piece.Mesh.MarkDynamic();
                 }
-                source.BakeMesh(piece.Mesh);
+                // The replacement inherits the source transform and its FBX import scale.
+                source.BakeMesh(piece.Mesh, useScale: true);
                 piece.Mesh.GetVertices(vertices);
                 if (vertices.Count == 0) continue;
                 if (piece.FreeEnd == null) BindFreeEnd(piece);
