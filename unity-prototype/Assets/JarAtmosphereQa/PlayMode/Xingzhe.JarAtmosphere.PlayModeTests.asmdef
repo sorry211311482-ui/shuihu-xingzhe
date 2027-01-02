@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.JarAtmosphere.PlayModeTests",
+  "references": ["Xingzhe.Core", "Xingzhe.GuandaoAtmosphere", "Xingzhe.GuandaoAtmosphere.Demo", "Unity.InputSystem"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}
