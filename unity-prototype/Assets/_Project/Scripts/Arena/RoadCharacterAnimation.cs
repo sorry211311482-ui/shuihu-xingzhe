@@ -32,12 +32,12 @@ namespace Xingzhe.Arena
         {
             public Transform Thigh, Shin, Ankle;
             public Vector3 SoleOffset, SoleUp;
-            public float AirTime, AirTravel, PreviousGap;
+            public float AirTime, PreviousGap;
             public bool Armed;
 
             public void Reset()
             {
-                AirTime = AirTravel = PreviousGap = 0;
+                AirTime = PreviousGap = 0;
                 Armed = false;
             }
         }
@@ -46,7 +46,7 @@ namespace Xingzhe.Arena
         Transform spine, head, arm, forearm, wrist;
         RoadSecondaryMotion looseCloth;
         Vector3 previousPosition, filteredVelocity, wind, clothOffset, clothVelocity;
-        float shelter, wetness, clock, gaitHold, gaitSeconds, gaitSpeed;
+        float shelter, wetness, clock;
         bool resetFrame;
 
         public event Action<RoadFootfall> Footfall;
@@ -119,35 +119,10 @@ namespace Xingzhe.Arena
             resetFrame = true;
             previousPosition = transform.position;
             filteredVelocity = wind = clothOffset = clothVelocity = Vector3.zero;
-            shelter = wetness = clock = gaitHold = gaitSeconds = gaitSpeed = 0;
+            shelter = wetness = clock = 0;
             foreach (var foot in feet)
                 foot?.Reset();
             looseCloth?.Restore();
-        }
-
-        public bool ContinueGait(bool moved, float frameSeconds)
-        {
-            // Hold the walking pose through renders between movement ticks.
-            gaitHold = moved ? .025f : Mathf.Max(0, gaitHold - frameSeconds);
-            return gaitHold > 0;
-        }
-
-        internal void BindGait(bool onRoad)
-        {
-            if (TryGetComponent<WuSongStride>(out var stride)) stride.RoadAnimation = onRoad ? this : null;
-        }
-
-        internal float SampleGaitSpeed(float speed, float frameSeconds)
-        {
-            gaitSeconds += frameSeconds;
-            if (speed > .001f && frameSeconds > 0)
-            {
-                gaitSpeed = speed * frameSeconds / Mathf.Min(gaitSeconds, Mathf.Max(.025f, frameSeconds));
-                gaitSeconds = 0;
-            }
-            else if (gaitSeconds > .025f)
-                gaitSpeed = 0;
-            return gaitSpeed;
         }
 
         public void Sample(RoadWeather weather, IRoadCharacterEnvironment environment, RoadPoseFreedom freedom, float seconds)
@@ -171,6 +146,8 @@ namespace Xingzhe.Arena
                 previousPosition = transform.position;
                 StepMotion(weather, freedom, displacement / dt, dt);
             }
+            looseCloth.Apply(clothOffset);
+
             if (freedom == RoadPoseFreedom.ActionLocked || environment == null)
             {
                 foreach (var foot in feet) foot?.Reset();
@@ -181,11 +158,9 @@ namespace Xingzhe.Arena
                     if (feet[i] != null)
                         PlaceFoot(feet[i], i == 0, environment, weather.Wind, displacement, dt);
             }
-            if (freedom == RoadPoseFreedom.ActionLocked) gaitHold = 0;
 
             if (freedom != RoadPoseFreedom.ActionLocked && freedom != RoadPoseFreedom.CombatReady)
                 Brace(freedom);
-            looseCloth.Apply(clothOffset);
         }
 
         void StepMotion(RoadWeather weather, RoadPoseFreedom freedom, Vector3 velocity, float dt)
@@ -264,12 +239,10 @@ namespace Xingzhe.Arena
             if (dt <= 0) return;
             sole = ankle.TransformPoint(foot.SoleOffset);
             float gap = Vector3.Dot(sole - ground.Point, ground.Normal);
-            if (gap > SwingGap && authoredGap > .060f)
+            if (gap > SwingGap && authoredGap > .060f && displacement.sqrMagnitude > .000004f)
             {
                 foot.AirTime += dt;
-                // A rendered frame can land between two 60 Hz movement ticks.
-                foot.AirTravel += displacement.magnitude;
-                foot.Armed |= foot.AirTime >= .025f && foot.AirTravel > .012f;
+                foot.Armed |= foot.AirTime >= .025f;
             }
             else if (gap <= ContactGap)
             {
@@ -279,8 +252,8 @@ namespace Xingzhe.Arena
                     Mathf.Abs(Vector3.Dot(sole - contact.Point, contact.Normal)) <= ContactGap + .012f)
                     Footfall?.Invoke(new RoadFootfall(contact, airflow, isLeft));
             }
-            else if (!foot.Armed)
-                foot.AirTime = foot.AirTravel = 0;
+            else
+                foot.AirTime = 0;
             foot.PreviousGap = gap;
         }
 

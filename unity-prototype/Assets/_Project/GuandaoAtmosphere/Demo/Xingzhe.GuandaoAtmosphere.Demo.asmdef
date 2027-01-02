@@ -1,0 +1,5 @@
+{
+  "name": "Xingzhe.GuandaoAtmosphere.Demo",
+  "rootNamespace": "Xingzhe.GuandaoAtmosphere.Demo",
+  "references": ["Xingzhe.Core", "Xingzhe.GuandaoAtmosphere", "Unity.InputSystem", "UnityEngine.UI"]
+}

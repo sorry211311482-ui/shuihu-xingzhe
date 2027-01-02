@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.GuandaoAtmosphere.Demo.Editor",
+  "rootNamespace": "Xingzhe.GuandaoAtmosphere.Demo",
+  "references": ["Xingzhe.Core", "Xingzhe.GuandaoAtmosphere", "Xingzhe.GuandaoAtmosphere.Demo"],
+  "includePlatforms": ["Editor"]
+}

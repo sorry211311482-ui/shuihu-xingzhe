@@ -43,7 +43,7 @@ namespace Xingzhe.Arena
         HighwayEffects fx;
         ImpactAudio sounds;
         int contacts;
-        void OnDisable(){StopSpeech();ResetCharacterAnimation(false);}
+        void OnDisable(){StopSpeech();ResetCharacterAnimation();}
         void OnDestroy()
         {
             if(h!=null)h.FoeKnockedBack-=ShatterJar;
@@ -69,6 +69,14 @@ namespace Xingzhe.Arena
         {
             if(h!=null)h.FoeKnockedBack-=ShatterJar;
             d=driver;h=game;font=type;lens=d.View.GetComponent<Camera>();
+            var atmosphere = GetComponent<Xingzhe.GuandaoAtmosphere.GuandaoAtmosphereController>();
+            if (atmosphere)
+                atmosphere.Bind(lens, () => h.Active && h.Hp > 0, () =>
+                {
+                    var weather = CharacterEnvironment?.ReadWeather();
+                    if (!weather.HasValue) return null;
+                    return (weather.Value.Rain, weather.Value.Wetness, weather.Value.Wind);
+                });
             h.FoeKnockedBack+=ShatterJar;
             if(fx==null)fx=new HighwayEffects(transform,lens);
             fx.Bind(game);
@@ -123,7 +131,7 @@ namespace Xingzhe.Arena
             cameraAt=last+new Vector3(.65f,2.55f,-4.25f);
             cameraRot=Quaternion.Euler(16,0,0);
             SpawnWave();
-            ResetCharacterAnimation(true);
+            ResetCharacterAnimation();
         }
         void ShatterJar(float fromX,float fromZ,float toX,float toZ)
         {
@@ -252,7 +260,6 @@ namespace Xingzhe.Arena
             var hero=d.Hero;
             var j=h.Journey;
             bool moving=Vector3.Distance(last,hero.position)>.001f;
-            bool gait=heroAnimation.ContinueGait(moving,Time.deltaTime);
             if(last.z<8 && h.Z>=8)Say("梆子响了一声。林子里也响了一声。");
             if(last.z<16 && h.Z>=16 && j.Posts==0)Say("刀客   过路钱，三十文。");
             if(last.z<54 && h.Z>=54 && j.Posts==1)Say("头目   一个人，你们也收不来？");
@@ -263,7 +270,7 @@ namespace Xingzhe.Arena
                 h.Blocking?RoadMove.Guard:RoadMove.Ready;
             float f=move==RoadMove.Hurt?19-h.Hurt:move==RoadMove.Dodge?(17-h.Evade)*1.5f:
                 h.Swing>0?h.Phase*(h.Riposte?7f:h.Combo==3?10f:h.Combo==2?8f:7f)/h.Move.Impact:8;
-            if(move!=RoadMove.Ready || (h.Active&&!gait))player.Sample(move,f,clock);
+            if(move!=RoadMove.Ready || (h.Active&&!moving))player.Sample(move,f,clock);
             else player.RestoreWrists();
             Sabre.gameObject.SetActive(j.Blade&&j.Saber);
             if(d.DaoModel)d.DaoModel.gameObject.SetActive(j.Blade&&!j.Saber);
@@ -276,7 +283,7 @@ namespace Xingzhe.Arena
                 else {
                     int id=(j.Staff?4:0)+(h.Blocking||h.Swing>0&&h.Riposte?3:h.Swing>0?h.Combo-1:0);
                     float frame=h.Swing>0?h.Phase:h.Blocking?Mathf.Min(ArmsPose.Get(id).hit,h.GuardAge):0;
-                    arms.Play(id,frame,tool,(move==RoadMove.Ready?gait:moving)&&h.Swing==0);
+                    arms.Play(id,frame,tool,moving&&h.Swing==0);
                 }
             }
             SampleHeroEnvironment(move);
@@ -307,7 +314,7 @@ namespace Xingzhe.Arena
                 }
                 var foe=h.Foes[index];var man=Men[i];
                 var next=World(foe.X,foe.Z);
-                bool walking=opponentAnimation[i].ContinueGait(Vector3.Distance(next,man.position)>.001f,Time.deltaTime);
+                bool walking=Vector3.Distance(next,man.position)>.001f;
                 man.position=next;
                 if((hero.position-next).sqrMagnitude>.001f)man.forward=hero.position-next;
                 poses[i].SampleFoe(foe,walking,clock+i);

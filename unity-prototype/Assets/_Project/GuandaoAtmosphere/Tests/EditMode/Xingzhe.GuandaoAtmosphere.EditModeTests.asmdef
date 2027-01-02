@@ -1,0 +1,8 @@
+{
+  "name": "Xingzhe.GuandaoAtmosphere.EditModeTests",
+  "rootNamespace": "Xingzhe.GuandaoAtmosphere",
+  "references": ["Xingzhe.GuandaoAtmosphere"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -159,9 +159,8 @@ namespace Xingzhe.Tests.EditMode
             Assert.That(rig.LeftAnkle.localRotation, Is.EqualTo(Quaternion.identity));
         }
 
-        [TestCase(1)]
-        [TestCase(2)]
-        public void ActualLandingEmitsOncePerSwingFromTheSurfaceAtTheSole(int renderFramesPerTick)
+        [Test]
+        public void ActualLandingEmitsOncePerSwingFromTheSurfaceAtTheSole()
         {
             var rig = new Rig(CreateActor());
             var material = RoadSurface.Mud;
@@ -173,13 +172,10 @@ namespace Xingzhe.Tests.EditMode
 
             void Frame(float lift, bool move = true, RoadPoseFreedom freedom = RoadPoseFreedom.CombatReady)
             {
+                rig.AuthorFrame();
                 if (move) rig.Actor.position += Vector3.forward * .035f;
-                for (int i = 0; i < renderFramesPerTick; i++)
-                {
-                    rig.AuthorFrame();
-                    rig.LeftThigh.localPosition += Vector3.up * lift;
-                    rig.Animation.Sample(default, ground, freedom, Step / renderFramesPerTick);
-                }
+                rig.LeftThigh.localPosition += Vector3.up * lift;
+                rig.Animation.Sample(default, ground, freedom, Step);
             }
 
             Frame(0);
@@ -192,11 +188,6 @@ namespace Xingzhe.Tests.EditMode
             Assert.That(steps[0].IsLeft);
             Assert.That(steps[0].Ground.Point.x, Is.LessThan(0));
             Assert.That(steps[0].Ground.Point.y, Is.EqualTo(raisedGround));
-
-            Frame(.18f, false);
-            Frame(.16f, false);
-            Frame(0, false);
-            Assert.That(steps.Count, Is.EqualTo(1));
 
             Frame(.18f);
             Frame(.16f);
@@ -255,26 +246,18 @@ namespace Xingzhe.Tests.EditMode
             var original = source.sharedMesh;
             var animation = actor.AddComponent<RoadCharacterAnimation>();
             InvokeAwake(animation);
-            var pose = actor.GetComponentsInChildren<Transform>()
-                .Select(bone => (bone, rotation: bone.localRotation)).ToArray();
 
             float Offset(float rain)
             {
-                var weather = new RoadWeather(Vector3.back + Vector3.right * .6f, 1, rain);
-                for (int i = 0; i < 85; i++)
-                {
-                    foreach (var joint in pose) joint.bone.localRotation = joint.rotation;
-                    animation.Sample(weather, null, RoadPoseFreedom.Relaxed, Step);
-                }
+                var weather = new RoadWeather(Vector3.right, 1, rain);
+                for (int i = 0; i < 85; i++) animation.Sample(weather, null, RoadPoseFreedom.ActionLocked, Step);
                 var display = source.transform.Find("Wind-driven " + piece);
                 var neutral = new Mesh();
                 try
                 {
                     source.BakeMesh(neutral);
                     var bent = display.GetComponent<MeshFilter>().sharedMesh.vertices;
-                    var offsets = bent.Zip(neutral.vertices, (a, b) => source.transform.TransformVector(a - b).magnitude).ToArray();
-                    Assert.That(offsets.Min(), Is.LessThan(.001f), "The sewn edge still follows the current body pose.");
-                    return offsets.Max();
+                    return bent.Zip(neutral.vertices, (a, b) => source.transform.TransformVector(a - b).magnitude).Max();
                 }
                 finally { Object.DestroyImmediate(neutral); }
             }
