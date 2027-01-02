@@ -1,0 +1,535 @@
+{
+  "schema_version": 1,
+  "task_id": "task_3789491a7ee7",
+  "chapterId": "chapter.2.shizilou",
+  "chapter_number": 2,
+  "quest_id": "quest.shizilou_blood_debt",
+  "title": "第二回 · 狮子楼 · 血债还",
+  "adaptation": "原创改编。人物与狮子楼承接《水浒传》，县衙拒状后的街角回响、双层立体博弈、破窗追击与自投领枷流程为本项目改编。",
+  "prerequisites": {
+    "mainline": {
+      "upstream_quest": "quest.zishi_case",
+      "upstream_reward": "reward.lion_tower_lead",
+      "mapped_fact": "fact.lion_tower_lead",
+      "optional_cake_flag": "fact.cake_delivered",
+      "legacy_cake_alias": "flag.delivered_bing"
+    },
+    "preview_default": {
+      "mode_id": "preview_default",
+      "mapped_fact": "fact.preview_default",
+      "isolates_formal_save": true,
+      "default_loadout": {
+        "armor": "旧护腕",
+        "weapons": ["短刀", "拳脚"],
+        "gourd_capacity": 5,
+        "gourd_heal_per_sip": 40,
+        "unlocked_moves": ["wusong_iron_elbow_counter"]
+      }
+    }
+  },
+  "subtitle": {
+    "position": "lower_center_above_controls",
+    "max_lines": 1,
+    "max_text_chars": 18,
+    "min_duration_ms": 1800,
+    "max_duration_ms": 3600,
+    "advance": "timer",
+    "cancel_on_spot_exit": true,
+    "blocks_input": false,
+    "suppress_during_danger_or_finisher": true,
+    "cutscene": false,
+    "priority_ranks": {
+      "ambient": 1,
+      "narrative": 2,
+      "combat_cue": 3,
+      "cutscene": 4
+    }
+  },
+  "facts": [
+    {
+      "id": "fact.lion_tower_lead",
+      "upstream_id": "reward.lion_tower_lead",
+      "source": "正式主线档已完成《紫石街疑案》并持有 reward.lion_tower_lead"
+    },
+    {
+      "id": "fact.preview_default",
+      "upstream_id": "preview_default",
+      "source": "独立试玩预览入口启用默认配装，不读写正式主线存档"
+    },
+    {
+      "id": "fact.cake_delivered",
+      "upstream_id": "flag.delivered_bing",
+      "source": "YangguJourney.Delivered 为真；缺失或接单未交均视为假"
+    },
+    {
+      "id": "fact.practice_replay",
+      "upstream_id": "practice_replay",
+      "source": "通关后重练入口，使用临时会话且不覆盖正式主线存档"
+    }
+  ],
+  "flags": [
+    { "id": "flag.shizilou_entered", "meaning": "已踏入十字街口赴楼段落（SZ01）" },
+    { "id": "flag.heard_shoemaker_tip", "meaning": "已听补鞋匠告知狮子楼二楼后梯从外头闩死" },
+    { "id": "flag.asked_yunge_window", "meaning": "已在街口听郓哥指认二楼临街敞窗席位与贴身双刀" },
+    { "id": "flag.lobby_entered", "meaning": "已进入狮子楼一楼堂口，酒保退步指路" },
+    { "id": "flag.stairs_overheard", "meaning": "登楼途中已听见二楼西门庆席间谈笑" },
+    { "id": "flag.cutscene_table_done", "meaning": "已完成或跳过片一《临街那桌》，落入二楼开战态" },
+    { "id": "flag.p1_clash_started", "meaning": "二楼一阶段开战短句已播放" },
+    { "id": "flag.p1_parry_elbow_landed", "meaning": "二楼一阶段首次触发红转金精准格挡接铁肘反击反馈" },
+    { "id": "flag.p1_screen_smashed", "meaning": "二楼一阶段首次击碎屏风或副酒案动态反馈" },
+    { "id": "flag.p1_hidden_dart_warned", "meaning": "二楼一阶段首次触发甩盏或袖箭偷袭反馈" },
+    { "id": "flag.p1_threshold_broken", "meaning": "西门庆一阶段气血或架势已打穿至破窗转换阈值" },
+    { "id": "flag.cutscene_window_done", "meaning": "已完成或跳过片二《破窗》，坠落长街进入二阶段" },
+    { "id": "flag.p2_street_clash_started", "meaning": "长街二阶段首次交锋短句已播放" },
+    { "id": "flag.p2_retried_once", "meaning": "已在检查点 B 触发过二阶段重试短句" },
+    { "id": "flag.p2_dart_volley_warned", "meaning": "长街二阶段首次触发西门庆退步袖箭连发提醒" },
+    { "id": "flag.p2_finisher_confirmed", "meaning": "玩家已在街面破防红点窗口亲手完成终局处决" },
+    { "id": "flag.cutscene_ending_done", "meaning": "已完成或跳过片三《血债还》，自投领枷收章" }
+  ],
+  "gates": [
+    {
+      "id": "gate.shizilou_entry",
+      "requires_any": ["fact.lion_tower_lead", "fact.preview_default"]
+    },
+    {
+      "id": "gate.p1_combat_active",
+      "requires": ["flag.cutscene_table_done", "checkpoint.shizilou_2f"],
+      "unless": ["flag.cutscene_window_done"]
+    },
+    {
+      "id": "gate.p2_combat_active",
+      "requires": ["flag.cutscene_window_done", "checkpoint.shizilou_street"],
+      "unless": ["flag.p2_finisher_confirmed"]
+    }
+  ],
+  "spots": [
+    {
+      "id": "spot.SZ01_crossroad",
+      "code": "SZ01",
+      "name": "十字街口 · 赴楼",
+      "floor": "1F_street",
+      "optional": false,
+      "anchor": "阳谷十字街口，左手狮子楼两层灰瓦挑檐压住街口，右转可见紫石街口武家二楼竹帘"
+    },
+    {
+      "id": "spot.SZ01A_shoemaker",
+      "code": "SZ01A",
+      "name": "十字街东头补鞋摊",
+      "floor": "1F_street",
+      "optional": true,
+      "anchor": "十字街东头檐下补鞋摊，针线筐与鞋底旁（仅已送饼线激活）"
+    },
+    {
+      "id": "spot.SZ01B_yunge_corner",
+      "code": "SZ01B",
+      "name": "狮子楼街口箩筐边",
+      "floor": "1F_street",
+      "optional": true,
+      "anchor": "狮子楼斜对角果篮旁，可仰视二楼临街敞开的大木窗"
+    },
+    {
+      "id": "spot.SZ02_lobby_stairs",
+      "code": "SZ02",
+      "name": "一楼堂口 · 登楼",
+      "floor": "1F_indoor_to_stairs",
+      "optional": false,
+      "anchor": "狮子楼一楼堂口柜台前至靠墙十四级窄木梯与二楼门槛"
+    },
+    {
+      "id": "spot.SZ03_2f_window_table",
+      "code": "SZ03",
+      "name": "二楼临街席 · 亮刀",
+      "floor": "2F_indoor",
+      "optional": false,
+      "anchor": "狮子楼二楼临街雅座，大木窗、两扇木屏风与翻倒酒案窄间博弈区"
+    },
+    {
+      "id": "spot.SZ04_street_arena",
+      "code": "SZ04",
+      "name": "破窗坠楼 · 街面血战",
+      "floor": "1F_street_arena",
+      "optional": false,
+      "anchor": "狮子楼楼下竹木雨棚外梯落点至门前十字街心开阔决战区"
+    },
+    {
+      "id": "spot.SZ05_street_cangue",
+      "code": "SZ05",
+      "name": "血债还 · 自投领枷",
+      "floor": "1F_street_exit",
+      "optional": false,
+      "anchor": "狮子楼前长街朝县衙方向街口，翻倒条凳与差役持木枷停步处"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "checkpoint.shizilou_2f",
+      "code": "A",
+      "spot": "spot.SZ03_2f_window_table",
+      "floor_layer": "2F_indoor",
+      "locks_upper_floor": false,
+      "reset_transient_flags": [
+        "flag.p1_clash_started",
+        "flag.p1_parry_elbow_landed",
+        "flag.p1_screen_smashed",
+        "flag.p1_hidden_dart_warned"
+      ],
+      "rule": "片一完播或跳过即刻落盘；一阶段落败重试直接从二楼开战态起步，免重爬楼与重看片一"
+    },
+    {
+      "id": "checkpoint.shizilou_street",
+      "code": "B",
+      "spot": "spot.SZ04_street_arena",
+      "floor_layer": "1F_street_arena",
+      "locks_upper_floor": true,
+      "reset_transient_flags": [
+        "flag.p2_street_clash_started",
+        "flag.p2_dart_volley_warned"
+      ],
+      "rule": "片二完播或跳过落地即刻落盘；二楼碰撞层封顶锁死，二阶段落败重试直接从一楼街面对决起步"
+    }
+  ],
+  "speakers": [
+    { "id": "speaker.wu", "name": "武松" },
+    { "id": "speaker.ximen", "name": "西门庆" },
+    { "id": "speaker.shoe", "name": "补鞋匠" },
+    { "id": "speaker.yun", "name": "郓哥" },
+    { "id": "speaker.waiter", "name": "酒保" },
+    { "id": "speaker.crowd", "name": "街坊" },
+    { "id": "speaker.bailiff", "name": "差役" }
+  ],
+  "cutscenes": [
+    {
+      "id": "cutscene.window_table",
+      "title": "临街那桌",
+      "duration_sec": 30,
+      "fps": 24,
+      "srt_file": "临街那桌.srt",
+      "storyboard_doc": "过场分镜.md",
+      "trigger_spot": "spot.SZ02_lobby_stairs",
+      "end_spot": "spot.SZ03_2f_window_table",
+      "writes_checkpoint": "checkpoint.shizilou_2f",
+      "end_state": {
+        "floor_layer": "2F_indoor",
+        "hero_weapon": "short_blade_drawn",
+        "boss_weapon": "twin_blades_drawn",
+        "main_table": "overturned",
+        "stair_gate": "closed_locked",
+        "camera_mode": "over_shoulder_lock_on",
+        "debounce_release_required": true
+      }
+    },
+    {
+      "id": "cutscene.break_window",
+      "title": "破窗",
+      "duration_sec": 15,
+      "fps": 24,
+      "srt_file": "破窗.srt",
+      "storyboard_doc": "过场分镜.md",
+      "trigger_spot": "spot.SZ03_2f_window_table",
+      "end_spot": "spot.SZ04_street_arena",
+      "writes_checkpoint": "checkpoint.shizilou_street",
+      "end_state": {
+        "floor_layer": "1F_street_arena",
+        "upper_floor_collision": "sealed",
+        "window_frame": "shattered",
+        "awning_mat": "collapsed",
+        "street_barriers": "closed",
+        "hero_weapon": "short_blade_drawn",
+        "boss_weapon": "twin_blades_true_stance",
+        "camera_mode": "over_shoulder_lock_on",
+        "debounce_release_required": true
+      }
+    },
+    {
+      "id": "cutscene.blood_debt_paid",
+      "title": "血债还",
+      "duration_sec": 35,
+      "fps": 24,
+      "srt_file": "血债还.srt",
+      "storyboard_doc": "过场分镜.md",
+      "trigger_spot": "spot.SZ04_street_arena",
+      "end_spot": "spot.SZ05_street_cangue",
+      "writes_checkpoint": null,
+      "end_state": {
+        "floor_layer": "1F_street_exit",
+        "hero_weapon": "sheathed_sealed",
+        "petition_paper": "pocketed",
+        "officer_badge": "placed_on_bench",
+        "cangue_state": "locked_on_wrists",
+        "chapter_title_card": "第二回 · 狮子楼 · 血债还",
+        "debounce_release_required": true
+      }
+    }
+  ],
+  "rewards": [
+    {
+      "id": "reward.chapter2_shizilou_clear",
+      "kind": "chapter_clear_handoff",
+      "name": "第二回通关 · 自投领枷赴孟州",
+      "chapter_completed": 2,
+      "unlock_move_proposal": "wusong_blade_reversal",
+      "unlock_move_title": "夺刃回斩（试配提案，与正式战斗配置解耦）",
+      "gourd_upgrade_attempt": true,
+      "next_chapter_id": "chapter.3.kuaihuolin",
+      "handoff_summary": "武松自投阳谷县衙领枷，免死脊杖刺配孟州牢城，承接第三回《快活林 · 醉打蒋门神》"
+    }
+  ],
+  "dialogue": [
+    { "id": "line.sz01_enter_mainline", "speaker": "speaker.wu", "text": "状纸退回来了。去狮子楼。", "duration_ms": 2400 },
+    { "id": "line.sz01_enter_preview", "speaker": "speaker.wu", "text": "二楼临街那桌，就在前头。", "duration_ms": 2400 },
+    { "id": "line.sz01_shoe_hail", "speaker": "speaker.shoe", "text": "二爷，留步！我有句话。", "duration_ms": 2200 },
+    { "id": "line.sz01_shoe_backstair", "speaker": "speaker.shoe", "text": "刚才送鞋底，见酒保闩了后梯。", "duration_ms": 2800 },
+    { "id": "line.sz01_shoe_no_exit", "speaker": "speaker.shoe", "text": "二楼后门走不脱，你心里有数。", "duration_ms": 2800 },
+    { "id": "line.sz01_yun_point", "speaker": "speaker.yun", "text": "二哥，就二楼敞着窗那桌。", "duration_ms": 2400 },
+    { "id": "line.sz01_yun_warn_blade", "speaker": "speaker.yun", "text": "他带了贴身双刀，留神袖口。", "duration_ms": 2600 },
+    { "id": "line.sz01_wu_tell_yun", "speaker": "speaker.wu", "text": "知道了。你退远些。", "duration_ms": 2000 },
+    { "id": "line.sz02_waiter_step_back", "speaker": "speaker.waiter", "text": "武都头……楼上临街那席。", "duration_ms": 2400 },
+    { "id": "line.sz02_stairs_ximen_laugh", "speaker": "speaker.ximen", "text": "少一纸官验，县里谁敢收状？", "duration_ms": 2800 },
+    { "id": "line.sz02_stairs_ximen_toast", "speaker": "speaker.ximen", "text": "满阳谷县，谁驳我的席？", "duration_ms": 2400 },
+    { "id": "line.sz03_p1_open", "speaker": "speaker.ximen", "text": "窄地方，看你刀快还是我快！", "duration_ms": 2500 },
+    { "id": "line.sz03_elbow_counter", "speaker": "speaker.wu", "text": "这记铁肘，替我哥还的。", "duration_ms": 2200 },
+    { "id": "line.sz03_screen_smash", "speaker": "speaker.ximen", "text": "拿屏风挡？拆了你的架子！", "duration_ms": 2300 },
+    { "id": "line.sz03_hidden_dart", "speaker": "speaker.wu", "text": "袖里藏箭？没用。", "duration_ms": 1900 },
+    { "id": "line.sz04_crowd_gasp", "speaker": "speaker.crowd", "text": "快退进店里！动真刀了！", "duration_ms": 2200 },
+    { "id": "line.sz04_p2_open", "speaker": "speaker.ximen", "text": "今天咱俩，只活一个！", "duration_ms": 2200 },
+    { "id": "line.sz04_p2_retry", "speaker": "speaker.wu", "text": "还没完。再来。", "duration_ms": 1800 },
+    { "id": "line.sz04_dart_volley", "speaker": "speaker.wu", "text": "退步抬袖——是冷箭！", "duration_ms": 2000 }
+  ],
+  "events": [
+    {
+      "id": "event.enter_sz01_mainline",
+      "spot": "spot.SZ01_crossroad",
+      "trigger": "enter",
+      "priority": "narrative",
+      "requires": ["gate.shizilou_entry", "fact.lion_tower_lead"],
+      "unless": ["flag.shizilou_entered", "fact.preview_default"],
+      "lines": ["line.sz01_enter_mainline"],
+      "effects": { "flags": ["flag.shizilou_entered"] }
+    },
+    {
+      "id": "event.enter_sz01_preview",
+      "spot": "spot.SZ01_crossroad",
+      "trigger": "enter",
+      "priority": "narrative",
+      "requires": ["gate.shizilou_entry", "fact.preview_default"],
+      "unless": ["flag.shizilou_entered"],
+      "lines": ["line.sz01_enter_preview"],
+      "effects": { "flags": ["flag.shizilou_entered"] }
+    },
+    {
+      "id": "event.sz01a_shoe_hail",
+      "spot": "spot.SZ01A_shoemaker",
+      "trigger": "enter",
+      "priority": "ambient",
+      "requires": ["flag.shizilou_entered", "fact.cake_delivered"],
+      "unless": ["flag.heard_shoemaker_tip", "flag.cutscene_table_done"],
+      "lines": ["line.sz01_shoe_hail"]
+    },
+    {
+      "id": "event.sz01a_ask_shoe",
+      "spot": "spot.SZ01A_shoemaker",
+      "trigger": "interact",
+      "prompt": "听补鞋匠低语",
+      "priority": "narrative",
+      "requires": ["flag.shizilou_entered", "fact.cake_delivered"],
+      "unless": ["flag.cutscene_table_done"],
+      "lines": ["line.sz01_shoe_backstair", "line.sz01_shoe_no_exit"],
+      "effects": { "flags": ["flag.heard_shoemaker_tip"] }
+    },
+    {
+      "id": "event.sz01b_ask_yun",
+      "spot": "spot.SZ01B_yunge_corner",
+      "trigger": "interact",
+      "prompt": "问郓哥楼上席位",
+      "priority": "narrative",
+      "requires": ["flag.shizilou_entered"],
+      "unless": ["flag.cutscene_table_done"],
+      "lines": ["line.sz01_yun_point", "line.sz01_yun_warn_blade", "line.sz01_wu_tell_yun"],
+      "effects": { "flags": ["flag.asked_yunge_window"] }
+    },
+    {
+      "id": "event.sz02_lobby_waiter",
+      "spot": "spot.SZ02_lobby_stairs",
+      "trigger": "enter",
+      "priority": "narrative",
+      "requires": ["flag.shizilou_entered"],
+      "unless": ["flag.lobby_entered", "flag.cutscene_table_done"],
+      "lines": ["line.sz02_waiter_step_back"],
+      "effects": { "flags": ["flag.lobby_entered"] }
+    },
+    {
+      "id": "event.sz02_stairs_overhear",
+      "spot": "spot.SZ02_lobby_stairs",
+      "trigger": "climb_mid",
+      "priority": "narrative",
+      "requires": ["flag.lobby_entered"],
+      "unless": ["flag.stairs_overheard", "flag.cutscene_table_done"],
+      "lines": ["line.sz02_stairs_ximen_laugh", "line.sz02_stairs_ximen_toast"],
+      "effects": { "flags": ["flag.stairs_overheard"] }
+    },
+    {
+      "id": "event.sz02_trigger_cutscene_table",
+      "spot": "spot.SZ02_lobby_stairs",
+      "trigger": "cutscene",
+      "cutscene": "cutscene.window_table",
+      "priority": "cutscene",
+      "requires": ["flag.lobby_entered"],
+      "unless": ["flag.cutscene_table_done"],
+      "lines": [],
+      "effects": {
+        "flags": ["flag.cutscene_table_done"],
+        "checkpoints": ["checkpoint.shizilou_2f"]
+      }
+    },
+    {
+      "id": "event.sz03_p1_start",
+      "spot": "spot.SZ03_2f_window_table",
+      "trigger": "combat_start",
+      "priority": "combat_cue",
+      "requires": ["gate.p1_combat_active"],
+      "unless": ["flag.p1_clash_started"],
+      "lines": ["line.sz03_p1_open"],
+      "effects": { "flags": ["flag.p1_clash_started"] }
+    },
+    {
+      "id": "event.sz03_parry_elbow",
+      "spot": "spot.SZ03_2f_window_table",
+      "trigger": "combat_signal",
+      "signal": "parry_iron_elbow",
+      "priority": "combat_cue",
+      "requires": ["gate.p1_combat_active"],
+      "unless": ["flag.p1_parry_elbow_landed"],
+      "lines": ["line.sz03_elbow_counter"],
+      "effects": { "flags": ["flag.p1_parry_elbow_landed"] }
+    },
+    {
+      "id": "event.sz03_smash_screen",
+      "spot": "spot.SZ03_2f_window_table",
+      "trigger": "combat_signal",
+      "signal": "prop_screen_smashed",
+      "priority": "ambient",
+      "requires": ["gate.p1_combat_active"],
+      "unless": ["flag.p1_screen_smashed"],
+      "lines": ["line.sz03_screen_smash"],
+      "effects": { "flags": ["flag.p1_screen_smashed"] }
+    },
+    {
+      "id": "event.sz03_hidden_dart",
+      "spot": "spot.SZ03_2f_window_table",
+      "trigger": "combat_signal",
+      "signal": "evade_or_deflect_dart",
+      "priority": "combat_cue",
+      "requires": ["gate.p1_combat_active"],
+      "unless": ["flag.p1_hidden_dart_warned"],
+      "lines": ["line.sz03_hidden_dart"],
+      "effects": { "flags": ["flag.p1_hidden_dart_warned"] }
+    },
+    {
+      "id": "event.sz03_p1_break_threshold",
+      "spot": "spot.SZ03_2f_window_table",
+      "trigger": "cutscene",
+      "cutscene": "cutscene.break_window",
+      "priority": "cutscene",
+      "requires": ["gate.p1_combat_active"],
+      "unless": ["flag.p1_threshold_broken"],
+      "lines": [],
+      "effects": {
+        "flags": ["flag.p1_threshold_broken", "flag.cutscene_window_done"],
+        "checkpoints": ["checkpoint.shizilou_street"]
+      }
+    },
+    {
+      "id": "event.sz04_p2_start",
+      "spot": "spot.SZ04_street_arena",
+      "trigger": "combat_start",
+      "priority": "combat_cue",
+      "requires": ["gate.p2_combat_active"],
+      "unless": ["flag.p2_street_clash_started", "flag.p2_retried_once"],
+      "lines": ["line.sz04_crowd_gasp", "line.sz04_p2_open"],
+      "effects": { "flags": ["flag.p2_street_clash_started"] }
+    },
+    {
+      "id": "event.sz04_p2_retry_bark",
+      "spot": "spot.SZ04_street_arena",
+      "trigger": "combat_retry",
+      "priority": "combat_cue",
+      "requires": ["gate.p2_combat_active"],
+      "unless": ["flag.p2_retried_once"],
+      "lines": ["line.sz04_p2_retry"],
+      "effects": { "flags": ["flag.p2_retried_once"] }
+    },
+    {
+      "id": "event.sz04_dart_volley",
+      "spot": "spot.SZ04_street_arena",
+      "trigger": "combat_signal",
+      "signal": "ximen_dart_volley",
+      "priority": "combat_cue",
+      "requires": ["gate.p2_combat_active"],
+      "unless": ["flag.p2_dart_volley_warned"],
+      "lines": ["line.sz04_dart_volley"],
+      "effects": { "flags": ["flag.p2_dart_volley_warned"] }
+    },
+    {
+      "id": "event.sz04_finisher_confirm",
+      "spot": "spot.SZ04_street_arena",
+      "trigger": "finisher",
+      "prompt": "破防终结",
+      "priority": "combat_cue",
+      "requires": ["gate.p2_combat_active"],
+      "unless": ["flag.p2_finisher_confirmed"],
+      "lines": [],
+      "effects": { "flags": ["flag.p2_finisher_confirmed"] }
+    },
+    {
+      "id": "event.sz05_cangue_handoff",
+      "spot": "spot.SZ04_street_arena",
+      "trigger": "cutscene",
+      "cutscene": "cutscene.blood_debt_paid",
+      "priority": "cutscene",
+      "requires": ["flag.p2_finisher_confirmed"],
+      "unless": ["flag.cutscene_ending_done"],
+      "lines": [],
+      "effects": {
+        "flags": ["flag.cutscene_ending_done"],
+        "rewards": ["reward.chapter2_shizilou_clear"]
+      }
+    }
+  ],
+  "objectives": [
+    {
+      "id": "objective.chapter2_complete",
+      "text": "第二回已结：武松自投领枷，待刺配孟州",
+      "requires": ["flag.cutscene_ending_done"]
+    },
+    {
+      "id": "objective.sz05_cangue",
+      "text": "血债已清，收刀自投领枷",
+      "requires": ["flag.p2_finisher_confirmed"]
+    },
+    {
+      "id": "objective.sz04_street_duel",
+      "text": "在狮子楼前长街击败西门庆，破防处决",
+      "requires": ["checkpoint.shizilou_street"]
+    },
+    {
+      "id": "objective.sz03_2f_duel",
+      "text": "在二楼临街窄席压制西门庆",
+      "requires": ["checkpoint.shizilou_2f"]
+    },
+    {
+      "id": "objective.sz02_climb_stairs",
+      "text": "登上狮子楼二楼临街那桌",
+      "requires": ["flag.lobby_entered"]
+    },
+    {
+      "id": "objective.sz01_go_to_tower",
+      "text": "去狮子楼二楼临街席找西门庆",
+      "requires": ["flag.shizilou_entered"]
+    },
+    {
+      "id": "objective.await_entry",
+      "text": "经十字街口前往狮子楼",
+      "requires": ["gate.shizilou_entry"]
+    }
+  ]
+}
