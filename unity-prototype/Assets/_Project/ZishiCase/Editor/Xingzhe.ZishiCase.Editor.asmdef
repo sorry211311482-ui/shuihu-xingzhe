@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.ZishiCase.Editor",
+  "rootNamespace": "Xingzhe.ZishiCase.Editor",
+  "references": ["Xingzhe.ZishiCase"],
+  "includePlatforms": ["Editor"]
+}
