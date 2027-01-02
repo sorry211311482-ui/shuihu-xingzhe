@@ -1,0 +1,129 @@
+--- a/unity-prototype/Assets/_Project/Scripts/Arena/RoadPose.cs
++++ b/unity-prototype/Assets/_Project/Scripts/Arena/RoadPose.cs
+@@ -54,5 +54,26 @@
+         b.rotation=Quaternion.FromToRotation(c.position-b.position,a.position+n*d-b.position)*b.rotation;
+     }
+-    public void Sample(RoadMove move,float f,float clock){
++    public void SampleFoe(Xingzhe.Progression.Highway.Foe foe,bool walking,float clock){
++        if(foe.Stun>0){Sample(RoadMove.Hurt,5,clock);return;}
++        bool striking=foe.Tell>0 || foe.Strike>0;
++        if(walking && !striking){
++            RestoreWrists();
++            // WuSongStride rebuilds the walking pose before this pass.
++            if(foe.Furious){
++                Rotate("Spine",12,0,-4);
++                Rotate("Head",-8,0,0);
++            }
++            return;
++        }
++        float frame=foe.Tell>0?24*(1-foe.Tell/(float)foe.Windup):36-foe.Strike;
++        if(foe.Kind==2 && foe.Tell>0){
++            // Hold the loaded shoulder until the weapon starts its six-tick arc.
++            float load=SmoothStep(0,1,InverseLerp(foe.Windup,12,foe.Tell));
++            frame=foe.Tell>6?12*load:12+12*(1-foe.Tell/6f);
++        }
++        SampleCore(striking?RoadMove.Windup:RoadMove.Ready,frame,clock,foe.Kind==2,foe.Furious);
++    }
++    public void Sample(RoadMove move,float f,float clock)=>SampleCore(move,f,clock,false,false);
++    void SampleCore(RoadMove move,float f,float clock,bool boss,bool furious){
+         Reset();
+         float E(float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,f));
+@@ -67,8 +88,14 @@
+         float twist=(right?-1:1)*(blow*(hook?49:32)-wind*18);
+         var offset=new Vector3(.27f*slip+.04f*Sin(clock*3),-.071f-.12f*slip-.04f*wind+.009f*Sin(clock*4),.11f*blow-.07f*wind-.14f*hurt-.07f*recoil);
++        float crouch=furious?1-blow:0;
++        float load=boss?wind:0;
++        if(boss){
++            offset+=new Vector3(.026f*load,-.056f*crouch-.022f*load,.048f*crouch);
++            twist+=13*load;
++        }
+         joint["Hips"].position+=root.TransformVector(offset);
+         Rotate("Hips",0,15+.48f*twist,0);
+-        Rotate("Spine",9+9*blow-26*hurt+10*slip-9*recoil,6+.52f*twist,-21*slip+9*hurt);
+-        Rotate("Head",2-12*hurt,-19-.82f*twist,11*slip);
++        Rotate("Spine",9+11*crouch+5*load+9*blow-26*hurt+10*slip-9*recoil,6+.52f*twist,-21*slip+9*hurt-12*load);
++        Rotate("Head",2-8*crouch-4*load-12*hurt,-19-.82f*twist,11*slip);
+         for(int k=0;k<2;k++){
+             int sign=k*2-1;string side=k==0?"Left":"Right";
+@@ -78,4 +105,6 @@
+             bool active=right==(k==1);
+             var hand=offset+new Vector3(sign*(.195f-.08f*guard),1.414f+.088f*guard-.31f*hurt,.29f-.05f*sign-.08f*recoil);
++            if(boss)hand+=k==1?new Vector3(.04f,-.085f,-.05f)*load:
++                new Vector3(-.045f,.05f,.12f)*load;
+             if(active){
+                 hand+=new Vector3(sign*.13f,-.09f,-.18f)*wind;
+--- a/unity-prototype/Assets/_Project/Scripts/Arena/HighwayView.cs
++++ b/unity-prototype/Assets/_Project/Scripts/Arena/HighwayView.cs
+@@ -250,10 +250,5 @@
+                 man.position=next;
+                 if((hero.position-next).sqrMagnitude>.001f)man.forward=hero.position-next;
+-                bool striking=foe.Tell>0||foe.Strike>0;
+-                if(striking || foe.Stun>0 || !walking){
+-                    float frame=foe.Tell>0?24*(1-(float)foe.Tell/foe.Windup):36-foe.Strike;
+-                    poses[i].Sample(foe.Stun>0?RoadMove.Hurt:striking?RoadMove.Windup:RoadMove.Ready,foe.Stun>0?5:frame,clock+i);
+-                }
+-                else poses[i].RestoreWrists();
++                poses[i].SampleFoe(foe,walking,clock+i);
+                 fx.Opponent(i,foe,man,Weapons[i],hands[i]);
+                 var v=lens.WorldToViewportPoint(next+Vector3.up*2.16f);
+--- /dev/null
++++ b/unity-prototype/Assets/_Project/Tests/EditMode/FuryPoseTests.cs
+@@ -0,0 +1,53 @@
++#if UNITY_EDITOR
++using UnityEditor;
++using NUnit.Framework;
++using UnityEngine;
++using Xingzhe.Arena;
++using Xingzhe.Progression;
++public class FuryPoseTests {
++ GameObject actor;
++ RoadPose pose;
++ Transform Bone(string id)=>System.Array.Find(actor.GetComponentsInChildren<Transform>(),t=>t.name.EndsWith(":"+id)||t.name==id);
++ Highway.Foe boss;
++ [SetUp] public void Setup(){
++    actor=Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Project/Models/Guandao/Raider.fbx"));
++    actor.transform.localScale=new Vector3(1.15f,1.075f,1.15f);
++    actor.transform.rotation=Quaternion.Euler(0,125,0);
++    pose=new RoadPose(actor.transform);
++    boss=new Highway.Foe(2,0,0);
++ }
++ [TearDown] public void Clear()=>Object.DestroyImmediate(actor);
++ [Test] public void FuryLowersStanceWithoutMovingRoot(){
++    pose.SampleFoe(boss,false,0);
++    float y=Bone("Hips").position.y;
++    boss.Hp=boss.Max/2;
++    pose.SampleFoe(boss,false,0);
++    Assert.Less(Bone("Hips").position.y,y-.04f);
++    Assert.AreEqual(Vector3.zero,actor.transform.position);
++ }
++ [TestCase(520,51)] [TestCase(260,34)]
++ public void BraceThenRelease(int hp,int duration){
++    boss.Hp=hp;
++    Assert.AreEqual(duration,boss.Windup);
++    var hand=Bone("RightHand");var foot=Bone("LeftFoot");
++    boss.Tell=duration;pose.SampleFoe(boss,false,0);
++    var ankle=foot.position;float y=Bone("Hips").position.y;
++    for(int n=duration;n>=6;n--){
++      boss.Tell=n;pose.SampleFoe(boss,false,0);
++      Assert.Less(Vector3.Distance(ankle,foot.position),.015f);
++    }
++    Assert.Less(Bone("Hips").position.y,y-.025f);
++    var brace=hand.position;
++    boss.Tell=0;boss.Strike=12;pose.SampleFoe(boss,false,0);
++    Assert.Greater(Vector3.Dot(hand.position-brace,actor.transform.forward),.32f);
++    Assert.AreEqual(12,boss.Strike);
++ }
++ [Test] public void StunOverridesFury(){
++    boss.Hp=1;boss.Stun=12;boss.Strike=12;
++    pose.SampleFoe(boss,false,0);
++    var p=Bone("RightHand").position;
++    pose.Sample(RoadMove.Hurt,5,0);
++    Assert.Less(Vector3.Distance(p,Bone("RightHand").position),.001f);
++ }
++}
++#endif
+--- /dev/null
++++ b/unity-prototype/Assets/_Project/Tests/EditMode/FuryPoseTests.cs.meta
+@@ -0,0 +1,2 @@
++fileFormatVersion: 2
++guid: 7a75a4f497d224421925d78383cacf98
