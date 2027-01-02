@@ -23,7 +23,7 @@ namespace Xingzhe.Arena
         UnityEngine.UI.Text trail;
         void LateUpdate()
         {
-            bool show=road==Road.Market && !reunion.Playing &&
+            bool show=road==Road.Market && !reunion.Playing && !IndoorCutscenePlaying &&
                 journey.StreetStep>=Street.Brother && journey.StreetStep<=Street.Door;
             if(show && !trail)
             {
@@ -53,8 +53,16 @@ namespace Xingzhe.Arena
                 pastry=Prop("捎来的炊饼",transform,new Vector3(102.99f,.898f,64.34f),
                     new Vector3(.32f,.044f,.32f),PrimitiveType.Cylinder);
                 var bread=pastry.GetComponent<Renderer>();
-                bread.material.color=new Color(.89f,.61f,.29f);
-                Destroy(pastry.GetComponent<Collider>());
+                if(Application.isPlaying)
+                {
+                    bread.material.color=new Color(.89f,.61f,.29f);
+                    Destroy(pastry.GetComponent<Collider>());
+                }
+                else
+                {
+                    if(bread.sharedMaterial) bread.sharedMaterial=new Material(bread.sharedMaterial){color=new Color(.89f,.61f,.29f)};
+                    DestroyImmediate(pastry.GetComponent<Collider>());
+                }
             }
             pastry.gameObject.SetActive(journey.Delivered);
             transfer=Transfer.None;

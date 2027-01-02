@@ -19,10 +19,11 @@ namespace Xingzhe.Arena
             if (Silver!=null) Silver.gameObject.SetActive(!journey.Officer);
         }
 
-        void Walk(Vector3 move,float min,float max,float speed=4)
+        void Walk(Vector3 move,float min,float max,float speed=4,float? dtOverride=null)
         {
             if(speed==4) speed=running ? 5.35f : 2.15f;
-            var next=Hero.position+move*(speed*Mathf.Min(Time.deltaTime,.1f));
+            float dt = dtOverride ?? Time.deltaTime;
+            var next=Hero.position+move*(speed*Mathf.Min(dt,.1f));
             float width = Inside ? .45f : carrying ? .52f : next.z>43 ? 1.25f : .95f;
             float mid = Inside ? 130 : 100;
             next.x=Mathf.Clamp(next.x,mid-width,mid+width);
@@ -78,16 +79,31 @@ namespace Xingzhe.Arena
 
         void PlaceBowls()
         {
+            if (NewChopsticks != null)
+                NewChopsticks.gameObject.SetActive(!holding && journey.StreetStep >= Street.Dinner);
             if(Bowls==null) return;
+            var table = ResolveTable();
+            if (!holding && journey.StreetStep >= Street.Dinner)
+            {
+                TableShotT1.PlaceDinnerBowls(table, Bowls, transform);
+                return;
+            }
             for(int i=0;i<Bowls.Length;i++)
             {
                 var bowl=Bowls[i];
                 if(bowl==null) continue;
+                bowl.gameObject.SetActive(true);
                 bowl.SetParent(holding ? Hero : transform,false);
-                if(holding) bowl.localPosition=new Vector3(.34f,1.16f+i*.07f,.43f);
-                else bowl.position=journey.StreetStep>=Street.Dinner
-                    ? new Vector3(127.86f+i*.44f,.81f,3.05f)
-                    : new Vector3(129.55f+i*.45f,1,6.65f);
+                if(holding)
+                {
+                    bowl.localPosition=new Vector3(.34f,1.16f+i*.07f,.43f);
+                    bowl.localRotation=Quaternion.identity;
+                }
+                else
+                {
+                    bowl.position=new Vector3(129.55f+i*.45f,1,6.65f);
+                    bowl.rotation=Quaternion.identity;
+                }
             }
         }
 
@@ -101,7 +117,37 @@ namespace Xingzhe.Arena
             holding=false;
             PlaceBowls();
             SetCarry(step==Street.Carry);
+            if (cuff != null) cuff.gameObject.SetActive(journey.Braced);
             if(Brother!=null) Brother.position=new Vector3(101.55f,0,step>=Street.Door ? 72 : 58);
+            var homeBro = ResolveHomeBrother();
+            if (homeBro != null && homeBro != Brother)
+            {
+                homeBro.gameObject.SetActive(Inside);
+                if (step == Street.Dinner)
+                {
+                    var seats = TableShotT1.ReadSeating(ResolveTable());
+                    homeBro.SetPositionAndRotation(seats.WuDaPosition, seats.WuDaRotation);
+                }
+                else if (step == Street.Kitchen)
+                {
+                    homeBro.position = new Vector3(128.35f, 0f, 4.65f);
+                    homeBro.rotation = Quaternion.Euler(0f, 115f, 0f);
+                }
+            }
+            var sister = ResolveSisterInLaw();
+            if (sister != null)
+            {
+                sister.gameObject.SetActive(Inside);
+                if (step == Street.Dinner)
+                {
+                    var seats = TableShotT1.ReadSeating(ResolveTable());
+                    sister.SetPositionAndRotation(seats.PanJinlianPosition, seats.PanJinlianRotation);
+                }
+                else if (step == Street.Kitchen)
+                {
+                    sister.position = new Vector3(132.35f, 0f, 6f);
+                }
+            }
             if(Inside)
             {
                 Hero.position=new Vector3(130,0,2);
@@ -124,7 +170,9 @@ namespace Xingzhe.Arena
             EnterStreet();
         }
 
-        void StreetFrame(Vector3 move,bool use)
+        void StreetFrame(Vector3 move,bool use) => StreetFrameWithDelta(move, use, Time.deltaTime);
+
+        void StreetFrameWithDelta(Vector3 move,bool use,float dt)
         {
             Street step=journey.StreetStep;
             if(step==Street.Warrant)
@@ -140,25 +188,25 @@ namespace Xingzhe.Arena
             }
             if(step==Street.Morning)
             {
-                Walk(-move,12,72);
+                Walk(-move,12,72,4,dt);
                 if(use && Hero.position.z<=13) NextStreet();
                 return;
             }
             if(Inside)
             {
-                Walk(move,1,5.95f,3);
+                Walk(move,1,5.95f,3,dt);
                 var p=Hero.position;
                 if(!use) return;
                 if(step==Street.Dinner)
                 {
-                    if(p.z<=2) NextStreet();
+                    if(p.z<=2) BeginLeaveDoor();
                 }
                 else if(!holding && p.z>=5.3f)
                 {
                     holding=true;
                     PlaceBowls();
                 }
-                else if(holding && p.z>=2 && p.z<=4 && p.x<=130.25f) NextStreet();
+                else if(holding && p.z>=2 && p.z<=4 && p.x<=130.25f) BeginChopsticks();
                 return;
             }
             if(step==Street.Door)
@@ -168,10 +216,10 @@ namespace Xingzhe.Arena
             }
             if(step==Street.Carry)
             {
-                CarryFrame(move,use,Time.deltaTime);
+                CarryFrame(move,use,dt);
                 return;
             }
-            Walk(move,40,step==Street.Entry ? 49 : 58);
+            Walk(move,40,step==Street.Entry ? 49 : 58,4,dt);
             float z=Hero.position.z;
             bool next=step==Street.Entry ? z>=48 :
                 step==Street.Crowd ? z>=48 :
@@ -205,12 +253,11 @@ namespace Xingzhe.Arena
                 case Street.Kitchen:
                     return holding ? "回到左侧方桌旁，按 E / A 摆好三只碗" : "潘金莲：还擦？饭都凉了。二叔，劳你把碗摆了。\n走向后灶，E / A 取碗";
                 case Street.Dinner:
-                    return "武松：你怎知我今日回来？    武大：我哪知道。\n潘金莲：这双筷子，他搬了两回家都没舍得使。\n" +
-                        (journey.Delivered ? "明儿叫他再给你钉两颗掌钉。" : "武大：这只馅足。") + "    回门口 E / A 带门至次晨";
+                    return "回门口带门    E / A 把门带上";
                 case Street.Morning:
                     if(z<=13) return "县衙公案    E / A 领取赴东京差牒";
                     if(z<65 && z>62 && journey.Delivered) return "鞋匠举起两枚掌钉，朝你点了点头。";
-                    return z>68 ? "武大：门给你留着。你夜里回来，敲门又怕吵我。\n次晨 · 朝前走回县衙" : "差役：武都头，县里有趟东京的差！    直行回县衙";
+                    return "次晨 · 沿紫石街直行回县衙领差";
                 default: return "已领差牒    下一目标 · 动身去东京\nE / A 上官道    左键 / X 返回整备";
             }
         }
