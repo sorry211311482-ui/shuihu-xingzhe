@@ -36,6 +36,7 @@ namespace Xingzhe.ZishiCase
         readonly Transform he;
         readonly GameObject streetModel;
         readonly GameObject bowlModel;
+        readonly CaseWorldUrpEnhancer urpEnhancer;
         readonly Vector3 cameraOffset = new Vector3(0, 10.9f, -11.1f);
         float stride;
 
@@ -81,12 +82,14 @@ namespace Xingzhe.ZishiCase
             yunSteps = Person(yanggu, "郓哥 · 台阶", 4.9f, 4.62f, Clay, .81f);
             he = Person(yanggu, "何九叔", 4.68f, 23.05f, Blue, .99f);
             hero = Person(root, "武松 · 预览替身", 0, 0, new Color32(205, 188, 153, 255), 1.12f, legs);
+            urpEnhancer = CaseWorldUrpEnhancer.Attach(this, root, tokyo, yanggu, lens, light, door, hero);
         }
 
         internal void SetTravel(CaseTravel travel)
         {
             tokyo.gameObject.SetActive(travel != CaseTravel.Yanggu);
             yanggu.gameObject.SetActive(travel == CaseTravel.Yanggu);
+            urpEnhancer?.ApplyTravelMood(travel);
         }
 
         internal void UpdateCharacters(CaseSession session)
@@ -358,7 +361,12 @@ namespace Xingzhe.ZishiCase
 
         internal void Dispose()
         {
-            foreach (var material in materials.Values) UnityEngine.Object.Destroy(material);
+            urpEnhancer?.Dispose();
+            foreach (var material in materials.Values)
+            {
+                if (Application.isPlaying) UnityEngine.Object.Destroy(material);
+                else UnityEngine.Object.DestroyImmediate(material);
+            }
         }
     }
 }

@@ -656,6 +656,15 @@ namespace Xingzhe.Arena
 
         private void ApplyTownOrHighwayBaseline()
         {
+            // Yield cleanly to YangguUrpAtmosphere when active in Yanggu Town / Wu House (x=100..130) or during LeaveDoor cutscene.
+            if (_driver.IsInYangguZone && GetComponent<YangguUrpAtmosphere>() != null)
+            {
+                if (_bluestoneRimLight != null) _bluestoneRimLight.enabled = false;
+                if (_globalVolume != null) _globalVolume.weight = 0f;
+                if (_microDynamics != null) _microDynamics.SetEnvironmentFactors(0.25f, 0f, false);
+                return;
+            }
+
             // Restore warm afternoon/dusk baseline when the player transitions into Yanggu Town (x=100) or Guandao (x=260),
             // leaving HighwayView ([DefaultExecutionOrder(900)]) free to adjust RenderSettings.fogDensity along the highway.
             if (_directionalLight != null)

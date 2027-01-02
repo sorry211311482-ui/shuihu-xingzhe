@@ -14,6 +14,18 @@ namespace Xingzhe.Arena
             !TownPreview &&
             (road == Road.Off || road == Road.Hunter) &&
             (Hero == null || Hero.position.x < 50f);
+
+        public bool IsInGuandaoZone =>
+            road == Road.Highway ||
+            (Route != null && Route.gameObject.activeInHierarchy) ||
+            (Hero != null && Hero.position.x > 180f);
+
+        public bool IsInYangguZone => !IsInJingyanggangZone && !IsInGuandaoZone;
+
+        public bool IsInYangguMarketRoad => road == Road.Market || StreetPreview;
+
+        public bool IsInYangguIndoorZone =>
+            IsInYangguZone && ((road == Road.Market && Inside) || (Hero != null && Hero.position.x >= 120f));
     }
 }
 #endif
