@@ -43,7 +43,7 @@ namespace Xingzhe.Arena
         HighwayEffects fx;
         ImpactAudio sounds;
         int contacts;
-        void OnDisable(){StopSpeech();ResetCharacterAnimation(false);}
+        void OnDisable(){StopSpeech();ResetCharacterAnimation();}
         void OnDestroy()
         {
             if(h!=null)h.FoeKnockedBack-=ShatterJar;
@@ -123,7 +123,7 @@ namespace Xingzhe.Arena
             cameraAt=last+new Vector3(.65f,2.55f,-4.25f);
             cameraRot=Quaternion.Euler(16,0,0);
             SpawnWave();
-            ResetCharacterAnimation(true);
+            ResetCharacterAnimation();
         }
         void ShatterJar(float fromX,float fromZ,float toX,float toZ)
         {

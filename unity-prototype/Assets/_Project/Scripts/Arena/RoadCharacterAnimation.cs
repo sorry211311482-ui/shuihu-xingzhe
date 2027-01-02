@@ -46,7 +46,7 @@ namespace Xingzhe.Arena
         Transform spine, head, arm, forearm, wrist;
         RoadSecondaryMotion looseCloth;
         Vector3 previousPosition, filteredVelocity, wind, clothOffset, clothVelocity;
-        float shelter, wetness, clock, gaitHold, gaitSeconds, gaitSpeed;
+        float shelter, wetness, clock, gaitHold;
         bool resetFrame;
 
         public event Action<RoadFootfall> Footfall;
@@ -119,7 +119,7 @@ namespace Xingzhe.Arena
             resetFrame = true;
             previousPosition = transform.position;
             filteredVelocity = wind = clothOffset = clothVelocity = Vector3.zero;
-            shelter = wetness = clock = gaitHold = gaitSeconds = gaitSpeed = 0;
+            shelter = wetness = clock = gaitHold = 0;
             foreach (var foot in feet)
                 foot?.Reset();
             looseCloth?.Restore();
@@ -130,24 +130,6 @@ namespace Xingzhe.Arena
             // Hold the walking pose through renders between movement ticks.
             gaitHold = moved ? .025f : Mathf.Max(0, gaitHold - frameSeconds);
             return gaitHold > 0;
-        }
-
-        internal void BindGait(bool onRoad)
-        {
-            if (TryGetComponent<WuSongStride>(out var stride)) stride.RoadAnimation = onRoad ? this : null;
-        }
-
-        internal float SampleGaitSpeed(float speed, float frameSeconds)
-        {
-            gaitSeconds += frameSeconds;
-            if (speed > .001f && frameSeconds > 0)
-            {
-                gaitSpeed = speed * frameSeconds / Mathf.Min(gaitSeconds, Mathf.Max(.025f, frameSeconds));
-                gaitSeconds = 0;
-            }
-            else if (gaitSeconds > .025f)
-                gaitSpeed = 0;
-            return gaitSpeed;
         }
 
         public void Sample(RoadWeather weather, IRoadCharacterEnvironment environment, RoadPoseFreedom freedom, float seconds)

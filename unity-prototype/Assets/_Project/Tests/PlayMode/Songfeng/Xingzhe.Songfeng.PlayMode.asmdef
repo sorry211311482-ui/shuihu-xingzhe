@@ -1,0 +1,6 @@
+{
+  "name": "Xingzhe.Songfeng.PlayMode",
+  "references": ["Xingzhe.Core", "UnityEngine.UI", "Unity.InputSystem"],
+  "autoReferenced": false,
+  "optionalUnityReferences": ["TestAssemblies"]
+}

@@ -30,19 +30,13 @@ namespace Xingzhe.Arena
             return animation;
         }
 
-        void ResetCharacterAnimation(bool onRoad)
+        void ResetCharacterAnimation()
         {
-            if (heroAnimation) Reset(heroAnimation);
+            if (heroAnimation) heroAnimation.ResetMotion();
             if (opponentAnimation != null)
                 foreach (var animation in opponentAnimation)
-                    if (animation) Reset(animation);
+                    if (animation) animation.ResetMotion();
             footfalls?.Clear();
-
-            void Reset(RoadCharacterAnimation animation)
-            {
-                animation.ResetMotion();
-                animation.BindGait(onRoad);
-            }
         }
 
         void ReleaseCharacterAnimation()

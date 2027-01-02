@@ -7,7 +7,6 @@ namespace Xingzhe.Arena
     public sealed class WuSongStride : MonoBehaviour
     {
         public Transform strike, weapon, guard, pole;
-        internal RoadCharacterAnimation RoadAnimation { get; set; }
         readonly Dictionary<string,Transform> joints=new Dictionary<string,Transform>();
         readonly Dictionary<string,Quaternion> rest=new Dictionary<string,Quaternion>();
         Vector3 previous, hipsRest;
@@ -57,9 +56,8 @@ namespace Xingzhe.Arena
         public void Pose(float distance,float dt,bool reverse)
         {
             float speed=dt>0 && distance<1 ? distance/dt : 0;
-            float gaitSpeed=RoadAnimation?RoadAnimation.SampleGaitSpeed(speed,dt):speed;
-            weight=Mathf.MoveTowards(weight,Mathf.Clamp01(gaitSpeed),dt*8);
-            sprint=Mathf.MoveTowards(sprint,Mathf.InverseLerp(2.4f,5.35f,gaitSpeed),dt*4);
+            weight=Mathf.MoveTowards(weight,Mathf.Clamp01(speed),dt*8);
+            sprint=Mathf.MoveTowards(sprint,Mathf.InverseLerp(2.4f,5.35f,speed),dt*4);
             // Advance by travel, not time. Stance covers the same distance at both gaits.
             float stride=Mathf.Lerp(1.52f,3.10f,sprint);
             phase=Mathf.Repeat(phase+speed*dt*(reverse?-1:1)/stride,1);
